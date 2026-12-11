@@ -330,3 +330,27 @@ class AnalyticsSummaryResponse(BaseModel):
     total_meals_logged: int
     total_water_ml: float
 
+
+class WeightLogCreate(BaseModel):
+    weight_kg: Annotated[float, Field(ge=20.0, le=400.0)]
+    log_date: Optional[date] = None
+    note: Optional[Annotated[str, Field(max_length=255)]] = None
+
+
+class WeightLogResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    weight_kg: float
+    log_date: date
+    note: Optional[str] = None
+    logged_at: Optional[datetime] = None
+
+
+class WeightHistoryResponse(BaseModel):
+    period_days: int
+    current_weight_kg: Optional[float] = None
+    start_weight_kg: Optional[float] = None
+    change_kg: float
+    entries: list[WeightLogResponse]
+

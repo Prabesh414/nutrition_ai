@@ -19,6 +19,7 @@ import { MealPlanModal } from './MealPlanModal';
 import { QuickLogAIModal } from './QuickLogAIModal';
 import { SubstitutionModal } from './SubstitutionModal';
 import { WeeklyTrendsChart } from './WeeklyTrendsChart';
+import { WeightProgressCard } from './WeightProgressCard';
 
 interface DashboardProps {
   profile: ApiProfile | null;
@@ -872,13 +873,10 @@ export function Dashboard({
           {/* Daily Hydration Card */}
           <HydrationCard selectedDate={selectedDate} isToday={isToday} />
 
-          {/* Log Meal Card */}
-          <LogMealCard
-            onLogMeal={onLogMeal}
+          {/* Weight Progress Tracker */}
+          <WeightProgressCard
             selectedDate={selectedDate}
-            isToday={isToday}
-            onOpenQuickLog={() => setShowQuickLogModal(true)}
-            onOpenSwap={(f) => setActiveSwapFood(f)}
+            currentWeight={profile ? profile.weight : null}
           />
         </div>
 
@@ -893,6 +891,15 @@ export function Dashboard({
             onOpenMealPlan={() => setShowMealPlanModal(true)}
             onOpenSwap={(f) => setActiveSwapFood(f)}
             isLimitReached={targets.calories > 0 && consumed.calories >= targets.calories}
+          />
+
+          {/* Log Meal Card */}
+          <LogMealCard
+            onLogMeal={onLogMeal}
+            selectedDate={selectedDate}
+            isToday={isToday}
+            onOpenQuickLog={() => setShowQuickLogModal(true)}
+            onOpenSwap={(f) => setActiveSwapFood(f)}
           />
 
           {/* Meal Log List */}

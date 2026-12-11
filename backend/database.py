@@ -46,6 +46,9 @@ class User(Base):
     water_logs: Mapped[list["WaterLog"]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
     )
+    weight_logs: Mapped[list["WeightLog"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
 
     @property
     def display_name(self) -> str:
@@ -117,6 +120,21 @@ class WaterLog(Base):
     user: Mapped[User] = relationship(back_populates="water_logs")
 
     __table_args__ = (Index("ix_water_logs_user_date", "user_id", "log_date"),)
+
+
+class WeightLog(Base):
+    __tablename__ = "weight_logs"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    weight_kg: Mapped[float] = mapped_column(Float, nullable=False)
+    log_date: Mapped[date] = mapped_column(Date, nullable=False, default=date.today, index=True)
+    note: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    logged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    user: Mapped[User] = relationship(back_populates="weight_logs")
+
+    __table_args__ = (Index("ix_weight_logs_user_date", "user_id", "log_date"),)
 
 
 class FoodItem(Base):

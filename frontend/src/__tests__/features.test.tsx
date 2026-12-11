@@ -8,6 +8,7 @@ import { Landing } from '../components/Landing';
 import { MealPlanModal } from '../components/MealPlanModal';
 import { QuickLogAIModal } from '../components/QuickLogAIModal';
 import { SubstitutionModal } from '../components/SubstitutionModal';
+import { WeightProgressCard } from '../components/WeightProgressCard';
 import type {
   ApiAnalyticsSummary,
   ApiFood,
@@ -378,5 +379,42 @@ describe('Advanced Analytics & Features UI', () => {
 
     rerender(<Landing section="home" isAuthenticated={true} {...baseProps} />);
     expect(screen.getByRole('button', { name: /Go to Dashboard/i })).toBeTruthy();
+  });
+
+  it('renders weight progress trend and logs a check-in optimistically', async () => {
+    vi.spyOn(api, 'getWeightHistory').mockResolvedValue({
+      period_days: 30,
+      current_weight_kg: 79.0,
+      start_weight_kg: 80.0,
+      change_kg: -1.0,
+      entries: [
+        { id: 1, weight_kg: 80.0, log_date: '2026-12-01', note: null, logged_at: null },
+        { id: 2, weight_kg: 79.0, log_date: '2026-12-08', note: null, logged_at: null },
+      ],
+    });
+    const logSpy = vi.spyOn(api, 'logWeight').mockResolvedValue({
+      id: 3,
+      weight_kg: 78.5,
+      log_date: '2026-12-10',
+      note: null,
+      logged_at: null,
+    });
+
+    render(<WeightProgressCard selectedDate="2026-12-10" currentWeight={79.0} />);
+
+    await waitFor(() => {
+      expect(screen.getByText('79 kg')).toBeTruthy();
+      expect(screen.getByText('-1 kg')).toBeTruthy();
+    });
+
+    const input = screen.getByLabelText(/Weight in kg/i);
+    fireEvent.change(input, { target: { value: '78.5' } });
+    await act(async () => {
+      fireEvent.submit(input.closest('form')!);
+    });
+
+    expect(logSpy).toHaveBeenCalledWith(78.5, '2026-12-10');
+    expect(screen.getByText('78.5 kg')).toBeTruthy();
+    expect(screen.getByText('-1.5 kg')).toBeTruthy();
   });
 });

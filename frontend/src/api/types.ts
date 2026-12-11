@@ -177,6 +177,28 @@ export interface WaterInput {
   log_date?: string;
 }
 
+export interface ApiWeightLog {
+  id: number;
+  weight_kg: number;
+  log_date: string;
+  note: string | null;
+  logged_at: string | null;
+}
+
+export interface ApiWeightHistory {
+  period_days: number;
+  current_weight_kg: number | null;
+  start_weight_kg: number | null;
+  change_kg: number;
+  entries: ApiWeightLog[];
+}
+
+export interface WeightInput {
+  weight_kg: number;
+  log_date?: string;
+  note?: string;
+}
+
 export interface ApiAnalyticsSummary {
   period_days: number;
   streak_days: number;

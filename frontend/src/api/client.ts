@@ -21,6 +21,8 @@ import type {
   ApiUser,
   ApiWaterLog,
   ApiWaterSummary,
+  ApiWeightHistory,
+  ApiWeightLog,
   MealInput,
   MealType,
   ProfileInput,
@@ -262,6 +264,23 @@ export const api = {
     return request<void>(`/water/reset/day${logDate ? `?log_date=${logDate}` : ''}`, {
       method: 'DELETE',
     });
+  },
+
+  getWeightHistory(days: number = 30, endDate?: string): Promise<ApiWeightHistory> {
+    const params = new URLSearchParams({ days: String(days) });
+    if (endDate) params.set('end_date', endDate);
+    return request<ApiWeightHistory>(`/weight/history?${params.toString()}`);
+  },
+
+  logWeight(weightKg: number, logDate?: string, note?: string): Promise<ApiWeightLog> {
+    return request<ApiWeightLog>('/weight', {
+      method: 'POST',
+      body: { weight_kg: weightKg, log_date: logDate, note },
+    });
+  },
+
+  deleteWeightLog(weightId: number): Promise<void> {
+    return request<void>(`/weight/${weightId}`, { method: 'DELETE' });
   },
 
   getSubstitutions(foodId: number, limit: number = 5): Promise<ApiSubstitutionResponse> {

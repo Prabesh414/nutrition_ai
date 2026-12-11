@@ -185,6 +185,7 @@ def recommend_food(
     dietary_preference: str = "None",
     cuisine: Optional[str] = None,
     k: int = 12,
+    _index: Optional[_Index] = None,
 ) -> list[dict]:
     """Return the ``k`` catalogue items closest to a single-meal nutrient target.
 
@@ -192,7 +193,7 @@ def recommend_food(
     opening a second connection per call.
     """
     preference = _normalise_preference(dietary_preference)
-    index = _get_index(db, preference, cuisine)
+    index = _index if _index is not None else _get_index(db, preference, cuisine)
     if index is None:
         return []
 
@@ -397,6 +398,10 @@ def generate_daily_meal_plan(
     tot_f = 0.0
     tot_fib = 0.0
 
+    # Resolve the cached index once for all 4 slots so we only check the
+    # catalogue fingerprint against the database a single time.
+    index = _get_index(db, _normalise_preference(dietary_preference), cuisine)
+
     for slot_name, share, keywords in slot_configs:
         slot_cal = target_calories * share
         slot_p = target_protein * share
@@ -404,16 +409,21 @@ def generate_daily_meal_plan(
         slot_f = target_fat * share
         slot_fib = target_fiber * share
 
-        candidates = recommend_food(
-            db,
-            target_calories=slot_cal,
-            target_protein=slot_p,
-            target_carbs=slot_c,
-            target_fat=slot_f,
-            target_fiber=slot_fib,
-            dietary_preference=dietary_preference,
-            cuisine=cuisine,
-            k=10,
+        candidates = (
+            recommend_food(
+                db,
+                target_calories=slot_cal,
+                target_protein=slot_p,
+                target_carbs=slot_c,
+                target_fat=slot_f,
+                target_fiber=slot_fib,
+                dietary_preference=dietary_preference,
+                cuisine=cuisine,
+                k=10,
+                _index=index,
+            )
+            if index is not None
+            else []
         )
 
         chosen = None

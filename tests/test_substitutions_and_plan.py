@@ -77,3 +77,25 @@ def test_daily_meal_plan_generation(client, register_user):
     assert "Dinner" in slot_names
     assert "Snack" in slot_names
     assert plan["adherence_pct"] > 50.0
+
+
+def test_daily_meal_plan_checks_fingerprint_once(client, register_user, monkeypatch):
+    from backend import recommendation
+
+    recommendation.invalidate_cache()
+    headers, _ = register_user()
+
+    fp_calls = 0
+    real_fp = recommendation._catalogue_fingerprint
+
+    def counting_fp(*args, **kwargs):
+        nonlocal fp_calls
+        fp_calls += 1
+        return real_fp(*args, **kwargs)
+
+    monkeypatch.setattr(recommendation, "_catalogue_fingerprint", counting_fp)
+
+    res = client.get("/api/v1/recommendations/daily-plan", headers=headers)
+    assert res.status_code == 200
+    assert len(res.json()["slots"]) == 4
+    assert fp_calls == 1
