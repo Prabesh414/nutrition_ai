@@ -4442,7 +4442,7 @@
    Custom Food Creator Modal
    ========================================= */
 .custom-food-modal {
-  max-width: 560px;
+  max-width: 580px;
   max-height: 88vh;
   overflow-y: auto;
 }
@@ -4450,23 +4450,24 @@
 .custom-food-form {
   display: flex;
   flex-direction: column;
-  gap: 0.85rem;
-  margin-bottom: 1.15rem;
+  gap: 0.9rem;
+  margin-bottom: 1.25rem;
 }
 
 .custom-food-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.7rem;
+  gap: 0.75rem 0.9rem;
 }
 
 .custom-food-field {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--earth);
+}
+
+.custom-food-field .field-label {
+  margin-bottom: 0;
 }
 
 .custom-food-wide {
@@ -4476,17 +4477,20 @@
 .custom-food-actions {
   display: flex;
   justify-content: flex-end;
+  padding-top: 0.25rem;
 }
 
 .custom-food-saved-section {
   border-top: 1px solid var(--stone);
-  padding-top: 0.9rem;
+  padding-top: 1rem;
 }
 
 .custom-food-saved-section h4 {
-  font-size: 0.9rem;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 400;
   color: var(--bark);
-  margin-bottom: 0.55rem;
+  margin-bottom: 0.6rem;
 }
 
 .custom-food-list {
@@ -4494,7 +4498,7 @@
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-  max-height: 200px;
+  max-height: 210px;
   overflow-y: auto;
 }
 
@@ -4503,10 +4507,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  padding: 0.55rem 0.75rem;
+  padding: 0.6rem 0.8rem;
   border: 1px solid var(--stone);
-  border-radius: 8px;
-  background: var(--cream);
+  border-radius: 4px;
+  background: var(--warm-white);
 }
 
 .custom-food-info {
@@ -4517,35 +4521,37 @@
 }
 
 .custom-food-info strong {
-  font-size: 0.88rem;
+  font-size: 0.9rem;
+  font-weight: 600;
   color: var(--bark);
 }
 
 .custom-food-info span {
-  font-size: 0.76rem;
+  font-size: 0.78rem;
   color: var(--earth);
 }
 
 .custom-food-row-btns {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.45rem;
   flex-shrink: 0;
 }
 
 .btn-log-custom-item {
   border: none;
-  border-radius: 6px;
-  background: var(--rust);
+  border-radius: 4px;
+  background: var(--bark);
   color: var(--warm-white);
   font-size: 0.78rem;
   font-weight: 600;
-  padding: 0.35rem 0.65rem;
+  padding: 0.35rem 0.7rem;
   cursor: pointer;
+  transition: background-color 0.18s;
 }
 
 .btn-log-custom-item:hover {
-  background: var(--rust-hover);
+  background: var(--rust);
 }
 
 .custom-food-pill {

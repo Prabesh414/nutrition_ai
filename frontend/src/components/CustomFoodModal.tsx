@@ -119,8 +119,8 @@ export function CustomFoodModal({
           ×
         </button>
 
-        <div className="substitution-header">
-          <span className="sub-tag-badge">Personal Catalogue</span>
+        <div className="quick-log-header">
+          <span className="quick-log-badge">🍽️ Personal Catalogue</span>
           <h3 className="modal-title">Create Homemade / Local Dish</h3>
           <p className="modal-subtitle">
             Save custom recipes with macros so you can search and log them anytime.
@@ -130,7 +130,7 @@ export function CustomFoodModal({
         <form onSubmit={handleCreate} className="custom-food-form">
           <div className="custom-food-grid">
             <label className="custom-food-field custom-food-wide">
-              <span>Dish Name</span>
+              <span className="field-label">Dish Name</span>
               <input
                 type="text"
                 className="text-input"
@@ -142,7 +142,7 @@ export function CustomFoodModal({
             </label>
 
             <label className="custom-food-field">
-              <span>Serving Size</span>
+              <span className="field-label">Serving Size</span>
               <input
                 type="text"
                 className="text-input"
@@ -152,7 +152,7 @@ export function CustomFoodModal({
             </label>
 
             <label className="custom-food-field">
-              <span>Cuisine / Tag</span>
+              <span className="field-label">Cuisine / Tag</span>
               <input
                 type="text"
                 className="text-input"
@@ -162,7 +162,7 @@ export function CustomFoodModal({
             </label>
 
             <label className="custom-food-field">
-              <span>Calories (kcal)</span>
+              <span className="field-label">Calories (kcal)</span>
               <input
                 type="number"
                 min="0"
@@ -175,7 +175,7 @@ export function CustomFoodModal({
             </label>
 
             <label className="custom-food-field">
-              <span>Protein (g)</span>
+              <span className="field-label">Protein (g)</span>
               <input
                 type="number"
                 min="0"
@@ -188,7 +188,7 @@ export function CustomFoodModal({
             </label>
 
             <label className="custom-food-field">
-              <span>Carbs (g)</span>
+              <span className="field-label">Carbs (g)</span>
               <input
                 type="number"
                 min="0"
@@ -201,7 +201,7 @@ export function CustomFoodModal({
             </label>
 
             <label className="custom-food-field">
-              <span>Fat (g)</span>
+              <span className="field-label">Fat (g)</span>
               <input
                 type="number"
                 min="0"
@@ -214,7 +214,7 @@ export function CustomFoodModal({
             </label>
 
             <label className="custom-food-field">
-              <span>Fiber (g)</span>
+              <span className="field-label">Fiber (g)</span>
               <input
                 type="number"
                 min="0"
@@ -227,7 +227,7 @@ export function CustomFoodModal({
             </label>
 
             <label className="custom-food-field">
-              <span>Dietary Type</span>
+              <span className="field-label">Dietary Type</span>
               <select
                 className="text-input"
                 value={diet}
@@ -267,10 +267,11 @@ export function CustomFoodModal({
                   <div className="custom-food-info">
                     <strong>{item.name}</strong>
                     <span>
-                      {Math.round(item.calories)} kcal • P {item.protein}g • C {item.carbohydrates}g • F {item.fat}g ({item.serving_size})
+                      P {item.protein}g • C {item.carbohydrates}g • F {item.fat}g ({item.serving_size})
                     </span>
                   </div>
                   <div className="custom-food-row-btns">
+                    <span className="meal-macro-pill cal-pill">{Math.round(item.calories)} kcal</span>
                     <button
                       type="button"
                       className="btn-log-custom-item"
@@ -280,9 +281,10 @@ export function CustomFoodModal({
                     </button>
                     <button
                       type="button"
-                      className="btn-del-water"
+                      className="btn-remove-meal"
                       onClick={() => void handleDelete(item)}
                       title="Delete custom dish"
+                      aria-label={`Delete ${item.name}`}
                     >
                       ×
                     </button>
