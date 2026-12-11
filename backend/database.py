@@ -49,6 +49,9 @@ class User(Base):
     weight_logs: Mapped[list["WeightLog"]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
     )
+    custom_foods: Mapped[list["FoodItem"]] = relationship(
+        back_populates="owner", cascade="all, delete-orphan"
+    )
 
     @property
     def display_name(self) -> str:
@@ -141,6 +144,9 @@ class FoodItem(Base):
     __tablename__ = "food_items"
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True
+    )
     name: Mapped[str] = mapped_column(String(255), index=True, nullable=False)
     serving_size: Mapped[str] = mapped_column(String(64), default="1 serving")
     region: Mapped[str] = mapped_column(String(32), default="Global")
@@ -155,6 +161,8 @@ class FoodItem(Base):
     fiber: Mapped[float] = mapped_column(Float, default=0.0)
     is_vegetarian: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
     is_vegan: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
+
+    owner: Mapped["User | None"] = relationship(back_populates="custom_foods")
 
 
 def get_db():

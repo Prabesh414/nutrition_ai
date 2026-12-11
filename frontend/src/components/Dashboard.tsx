@@ -13,6 +13,7 @@ import type {
 } from '../api/types';
 import { MEAL_TYPES } from '../api/types';
 import { AnalyticsBar } from './AnalyticsBar';
+import { CustomFoodModal } from './CustomFoodModal';
 import { DateNavigator } from './DateNavigator';
 import { HydrationCard } from './HydrationCard';
 import { MealPlanModal } from './MealPlanModal';
@@ -89,12 +90,14 @@ function LogMealCard({
   selectedDate,
   isToday,
   onOpenQuickLog,
+  onOpenCustomFood,
   onOpenSwap,
 }: {
   onLogMeal: DashboardProps['onLogMeal'];
   selectedDate: string;
   isToday: boolean;
   onOpenQuickLog: () => void;
+  onOpenCustomFood: () => void;
   onOpenSwap: (food: ApiFood) => void;
 }) {
   const [query, setQuery] = useState('');
@@ -160,7 +163,14 @@ function LogMealCard({
           >
             💬 AI Quick Log
           </button>
-          <span className="pref-badge">Choose Your Own</span>
+          <button
+            type="button"
+            className="btn-header-action"
+            onClick={onOpenCustomFood}
+            title="Create a homemade or local dish"
+          >
+            + Custom Dish
+          </button>
         </div>
       </div>
       <p className="recommendations-intro">
@@ -202,7 +212,10 @@ function LogMealCard({
                     }}
                   >
                     <div className="dropdown-food-info">
-                      <span className="dropdown-food-name">{food.name}</span>
+                      <span className="dropdown-food-name">
+                        {food.name}
+                        {food.is_custom && <span className="custom-food-pill">Custom</span>}
+                      </span>
                       <span className="dropdown-food-region">{food.region} • {food.serving_size}</span>
                     </div>
                     <div className="dropdown-food-macros">
@@ -720,6 +733,7 @@ export function Dashboard({
   const [activeSwapFood, setActiveSwapFood] = useState<ApiFood | null>(null);
   const [showMealPlanModal, setShowMealPlanModal] = useState(false);
   const [showQuickLogModal, setShowQuickLogModal] = useState(false);
+  const [showCustomFoodModal, setShowCustomFoodModal] = useState(false);
 
   const consumed = summary?.consumed ?? { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 };
   const targets = summary?.targets ?? { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 };
@@ -899,6 +913,7 @@ export function Dashboard({
             selectedDate={selectedDate}
             isToday={isToday}
             onOpenQuickLog={() => setShowQuickLogModal(true)}
+            onOpenCustomFood={() => setShowCustomFoodModal(true)}
             onOpenSwap={(f) => setActiveSwapFood(f)}
           />
 
@@ -974,6 +989,14 @@ export function Dashboard({
           selectedDate={selectedDate}
           onClose={() => setShowQuickLogModal(false)}
           onBatchLog={handleBatchLogInternal}
+          defaultMealType={suggestedMealType()}
+        />
+      )}
+
+      {showCustomFoodModal && (
+        <CustomFoodModal
+          onClose={() => setShowCustomFoodModal(false)}
+          onLogFood={onLogMeal}
           defaultMealType={suggestedMealType()}
         />
       )}

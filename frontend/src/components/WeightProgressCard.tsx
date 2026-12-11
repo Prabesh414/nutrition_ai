@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { api } from '../api/client';
 import type { ApiWeightHistory, ApiWeightLog } from '../api/types';
+import { useToast } from '../hooks/useToast';
 
 interface WeightProgressCardProps {
   selectedDate: string;
@@ -41,6 +42,7 @@ function formatShortDate(dateStr: string): string {
 }
 
 export function WeightProgressCard({ selectedDate, currentWeight }: WeightProgressCardProps) {
+  const { showToast } = useToast();
   const [history, setHistory] = useState<ApiWeightHistory | null>(null);
   const [loading, setLoading] = useState(false);
   const [weightInput, setWeightInput] = useState<string>(() =>
@@ -110,9 +112,12 @@ export function WeightProgressCard({ selectedDate, currentWeight }: WeightProgre
         const updated = existing.map((e) => (e.id === tempId ? saved : e));
         return buildWeightHistory(updated, prev?.period_days ?? 30, currentWeight);
       });
+      showToast(`Logged weight: ${parsed} kg`, 'success');
     } catch (err) {
       setHistory(snapshot);
-      setError(err instanceof Error ? err.message : 'Could not save weight check-in.');
+      const msg = err instanceof Error ? err.message : 'Could not save weight check-in.';
+      setError(msg);
+      showToast(msg, 'error');
     }
   };
 
@@ -126,8 +131,10 @@ export function WeightProgressCard({ selectedDate, currentWeight }: WeightProgre
 
     try {
       await api.deleteWeightLog(id);
+      showToast('Removed weight check-in', 'info');
     } catch {
       setHistory(snapshot);
+      showToast('Could not remove weight check-in', 'error');
     }
   };
 

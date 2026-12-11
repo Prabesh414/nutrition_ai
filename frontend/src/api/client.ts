@@ -23,6 +23,7 @@ import type {
   ApiWaterSummary,
   ApiWeightHistory,
   ApiWeightLog,
+  CustomFoodInput,
   MealInput,
   MealType,
   ProfileInput,
@@ -281,6 +282,18 @@ export const api = {
 
   deleteWeightLog(weightId: number): Promise<void> {
     return request<void>(`/weight/${weightId}`, { method: 'DELETE' });
+  },
+
+  listCustomFoods(): Promise<ApiFood[]> {
+    return request<ApiFood[]>('/foods/custom');
+  },
+
+  createCustomFood(input: CustomFoodInput): Promise<ApiFood> {
+    return request<ApiFood>('/foods/custom', { method: 'POST', body: input });
+  },
+
+  deleteCustomFood(foodId: number): Promise<void> {
+    return request<void>(`/foods/custom/${foodId}`, { method: 'DELETE' });
   },
 
   getSubstitutions(foodId: number, limit: number = 5): Promise<ApiSubstitutionResponse> {

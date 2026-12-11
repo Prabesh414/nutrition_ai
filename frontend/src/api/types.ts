@@ -92,6 +92,21 @@ export interface ApiFood {
   sugars: number;
   is_vegetarian: boolean;
   is_vegan: boolean;
+  is_custom?: boolean;
+}
+
+export interface CustomFoodInput {
+  name: string;
+  serving_size?: string;
+  region?: string;
+  calories: number;
+  protein: number;
+  carbohydrates: number;
+  fat: number;
+  fiber?: number;
+  sugars?: number;
+  is_vegetarian?: boolean;
+  is_vegan?: boolean;
 }
 
 export interface ApiRecommendation extends ApiFood {

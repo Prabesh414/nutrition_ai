@@ -3,11 +3,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { api } from '../api/client';
 import { AnalyticsBar } from '../components/AnalyticsBar';
+import { CustomFoodModal } from '../components/CustomFoodModal';
 import { HydrationCard } from '../components/HydrationCard';
 import { Landing } from '../components/Landing';
 import { MealPlanModal } from '../components/MealPlanModal';
 import { QuickLogAIModal } from '../components/QuickLogAIModal';
 import { SubstitutionModal } from '../components/SubstitutionModal';
+import { ToastProvider } from '../components/Toast';
 import { WeightProgressCard } from '../components/WeightProgressCard';
 import type {
   ApiAnalyticsSummary,
@@ -416,5 +418,83 @@ describe('Advanced Analytics & Features UI', () => {
     expect(logSpy).toHaveBeenCalledWith(78.5, '2026-12-10');
     expect(screen.getByText('78.5 kg')).toBeTruthy();
     expect(screen.getByText('-1.5 kg')).toBeTruthy();
+  });
+
+  it('shows a toast when logging water inside ToastProvider', async () => {
+    vi.spyOn(api, 'getWaterSummary').mockResolvedValue(MOCK_WATER);
+    vi.spyOn(api, 'addWaterLog').mockResolvedValue({
+      id: 9,
+      amount_ml: 250,
+      log_date: '2026-10-09',
+      logged_at: null,
+    });
+
+    render(
+      <ToastProvider>
+        <HydrationCard selectedDate="2026-10-09" isToday={true} />
+      </ToastProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('750')).toBeTruthy();
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /\+250 ml/i }));
+    });
+
+    expect(screen.getByText(/Added \+250 ml water/i)).toBeTruthy();
+  });
+
+  it('creates a custom dish and logs it from CustomFoodModal', async () => {
+    vi.spyOn(api, 'listCustomFoods').mockResolvedValue([]);
+    const createSpy = vi.spyOn(api, 'createCustomFood').mockResolvedValue({
+      id: 9999,
+      name: 'Homemade Momo',
+      serving_size: '6 pieces',
+      region: 'South Asian',
+      calories: 320,
+      protein: 14,
+      carbohydrates: 42,
+      fat: 10,
+      fiber: 3,
+      sugars: 2,
+      is_vegetarian: true,
+      is_vegan: false,
+      is_custom: true,
+    });
+    const onLogFood = vi.fn().mockResolvedValue(undefined);
+    const onClose = vi.fn();
+
+    render(
+      <ToastProvider>
+        <CustomFoodModal onClose={onClose} onLogFood={onLogFood} defaultMealType="Lunch" />
+      </ToastProvider>,
+    );
+
+    fireEvent.change(screen.getByPlaceholderText(/e\.g\. Mom's Dal Bhat/i), {
+      target: { value: 'Homemade Momo' },
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /\+ Save to My Catalogue/i }));
+    });
+
+    expect(createSpy).toHaveBeenCalled();
+    await waitFor(() => {
+      expect(screen.getByText('Homemade Momo')).toBeTruthy();
+      expect(screen.getByText(/Saved "Homemade Momo" to your catalogue/i)).toBeTruthy();
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /\+ Log/i }));
+    });
+
+    expect(onLogFood).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 9999, name: 'Homemade Momo' }),
+      1,
+      'Lunch',
+    );
+    expect(onClose).toHaveBeenCalled();
   });
 });

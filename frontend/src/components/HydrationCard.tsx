@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { api } from '../api/client';
 import type { ApiWaterLog, ApiWaterSummary } from '../api/types';
+import { useToast } from '../hooks/useToast';
 
 interface HydrationCardProps {
   selectedDate: string;
@@ -33,6 +34,7 @@ function applyLogsUpdate(
 }
 
 export function HydrationCard({ selectedDate, isToday }: HydrationCardProps) {
+  const { showToast } = useToast();
   const [summary, setSummary] = useState<ApiWaterSummary | null>(null);
   const [loading, setLoading] = useState(false);
   const [customMl, setCustomMl] = useState<number>(300);
@@ -80,7 +82,16 @@ export function HydrationCard({ selectedDate, isToday }: HydrationCardProps) {
     };
 
     setShowCustom(false);
-    setSummary((prev) => applyLogsUpdate(prev, requestDate, (logs) => [optimisticLog, ...logs]));
+    let reachedGoal = false;
+    setSummary((prev) => {
+      const next = applyLogsUpdate(prev, requestDate, (logs) => [optimisticLog, ...logs]);
+      reachedGoal = (prev?.progress_pct ?? 0) < 100 && next.progress_pct >= 100;
+      return next;
+    });
+    showToast(
+      reachedGoal ? `🎉 +${amount} ml — Daily hydration goal reached!` : `Added +${amount} ml water`,
+      'success',
+    );
 
     try {
       const created = await api.addWaterLog(amount, requestDate);
@@ -96,6 +107,7 @@ export function HydrationCard({ selectedDate, isToday }: HydrationCardProps) {
         setSummary((prev) =>
           applyLogsUpdate(prev, requestDate, (logs) => logs.filter((item) => item.id !== tempId)),
         );
+        showToast('Could not save water entry', 'error');
       }
     }
   };
@@ -112,12 +124,14 @@ export function HydrationCard({ selectedDate, isToday }: HydrationCardProps) {
 
     try {
       await api.deleteWaterLog(id);
+      showToast('Removed water entry', 'info');
     } catch {
       const restoreItem = removed;
       if (activeDateRef.current === requestDate && restoreItem) {
         setSummary((prev) =>
           applyLogsUpdate(prev, requestDate, (logs) => [restoreItem, ...logs]),
         );
+        showToast('Could not remove water entry', 'error');
       }
     }
   };
@@ -134,9 +148,11 @@ export function HydrationCard({ selectedDate, isToday }: HydrationCardProps) {
 
     try {
       await api.resetWaterDay(requestDate);
+      showToast('Reset water log for the day', 'info');
     } catch {
       if (activeDateRef.current === requestDate && snapshot) {
         setSummary(snapshot);
+        showToast('Could not reset water log', 'error');
       }
     }
   };

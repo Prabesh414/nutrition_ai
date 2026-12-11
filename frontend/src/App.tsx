@@ -20,11 +20,13 @@ import { Landing } from './components/Landing';
 import { Navbar } from './components/Navbar';
 import type { DashboardTab, LandingSection, ProfileView } from './components/Navbar';
 import { ProfilePage } from './components/ProfilePage';
+import { useToast } from './hooks/useToast';
 import { useCoach } from './hooks/useCoach';
 import { useDailyLog } from './hooks/useDailyLog';
 import { useSession } from './hooks/useSession';
 
 function App() {
+  const { showToast } = useToast();
   const session = useSession();
   const { user } = session;
 
@@ -84,8 +86,9 @@ function App() {
       setShowLanding(false);
       setActiveDashboardTab('overview');
       setActiveProfileView('dashboard');
+      showToast('Welcome back!', 'success');
     },
-    [session],
+    [session, showToast],
   );
 
   const handleRegister = useCallback(
@@ -99,8 +102,9 @@ function App() {
       });
       // The account exists; collect the health details next.
       setModal('profile');
+      showToast('Account created — complete your health profile', 'info');
     },
-    [session],
+    [session, showToast],
   );
 
   const handleSaveProfile = useCallback(
@@ -108,24 +112,43 @@ function App() {
       await session.saveProfile(input);
       await dailyLog.refresh();
       setShowLanding(false);
+      showToast('Profile & nutrition targets updated', 'success');
     },
-    [session, dailyLog],
+    [session, dailyLog, showToast],
   );
 
   const handleLogMeal = useCallback(
     async (food: ApiFood, quantity: number, mealType: MealType) => {
+      const calories = Math.round(food.calories * quantity);
       await dailyLog.addMeal({
         name: food.name,
         quantity,
         meal_type: mealType,
-        calories: Math.round(food.calories * quantity),
+        calories,
         protein: Math.round(food.protein * quantity * 10) / 10,
         carbs: Math.round(food.carbohydrates * quantity * 10) / 10,
         fat: Math.round(food.fat * quantity * 10) / 10,
         fiber: Math.round(food.fiber * quantity * 10) / 10,
       });
+      showToast(`Logged ${food.name} (${calories} kcal)`, 'success');
     },
-    [dailyLog],
+    [dailyLog, showToast],
+  );
+
+  const handleBatchLog = useCallback(
+    async (meals: Parameters<typeof dailyLog.batchAddMeals>[0]) => {
+      await dailyLog.batchAddMeals(meals);
+      showToast(`Logged ${meals.length} meal${meals.length === 1 ? '' : 's'} to your daily log`, 'success');
+    },
+    [dailyLog, showToast],
+  );
+
+  const handleRemoveMeal = useCallback(
+    async (mealId: number) => {
+      await dailyLog.removeMeal(mealId);
+      showToast('Removed meal from log', 'info');
+    },
+    [dailyLog, showToast],
   );
 
   const handleLogout = useCallback(() => {
@@ -134,7 +157,8 @@ function App() {
     setActiveSection('home');
     setActiveProfileView('dashboard');
     setActiveDashboardTab('overview');
-  }, [session]);
+    showToast('Signed out', 'info');
+  }, [session, showToast]);
 
   if (session.loading) {
     return (
@@ -234,8 +258,8 @@ function App() {
               onToday={dailyLog.goToToday}
               onSelectDate={dailyLog.setSelectedDate}
               onLogMeal={handleLogMeal}
-              onBatchLog={dailyLog.batchAddMeals}
-              onRemoveMeal={dailyLog.removeMeal}
+              onBatchLog={handleBatchLog}
+              onRemoveMeal={handleRemoveMeal}
             />
           ) : (
             <CoachPanel coach={coach} />

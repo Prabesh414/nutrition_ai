@@ -183,6 +183,21 @@ class FoodResponse(BaseModel):
     sugars: float
     is_vegetarian: bool
     is_vegan: bool
+    is_custom: bool = False
+
+
+class CustomFoodCreate(BaseModel):
+    name: Annotated[str, Field(min_length=1, max_length=120)]
+    serving_size: Annotated[str, Field(min_length=1, max_length=64)] = "1 serving"
+    region: Annotated[str, Field(min_length=1, max_length=32)] = "Custom"
+    calories: Annotated[float, Field(ge=0.0, le=5000.0)]
+    protein: Annotated[float, Field(ge=0.0, le=500.0)] = 0.0
+    carbohydrates: Annotated[float, Field(ge=0.0, le=500.0)] = 0.0
+    fat: Annotated[float, Field(ge=0.0, le=500.0)] = 0.0
+    fiber: Annotated[float, Field(ge=0.0, le=200.0)] = 0.0
+    sugars: Annotated[float, Field(ge=0.0, le=500.0)] = 0.0
+    is_vegetarian: bool = True
+    is_vegan: bool = False
 
 
 class RecommendationResponse(FoodResponse):

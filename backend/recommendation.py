@@ -69,14 +69,18 @@ def _catalogue_fingerprint(db: Session) -> tuple:
 
     from backend.database import FoodItem
 
-    row = db.query(func.count(FoodItem.id), func.max(FoodItem.id)).one()
+    row = (
+        db.query(func.count(FoodItem.id), func.max(FoodItem.id))
+        .filter(FoodItem.user_id.is_(None))
+        .one()
+    )
     return (int(row[0] or 0), int(row[1] or 0))
 
 
 def _load_frame(db: Session, preference: str, cuisine: Optional[str] = None) -> pd.DataFrame:
     from backend.database import FoodItem
 
-    query = db.query(FoodItem)
+    query = db.query(FoodItem).filter(FoodItem.user_id.is_(None))
     if preference == "vegetarian":
         query = query.filter(FoodItem.is_vegetarian.is_(True))
     elif preference == "vegan":
