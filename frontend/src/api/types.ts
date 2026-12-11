@@ -131,6 +131,7 @@ export interface ApiRecommendationsResponse {
 export interface ApiChatResponse {
   reply: string;
   source: 'llm' | 'rules';
+  logged_meals?: ApiMeal[];
 }
 
 export interface ApiHistoryPoint {

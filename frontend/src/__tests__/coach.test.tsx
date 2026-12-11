@@ -44,4 +44,37 @@ describe('useCoach', () => {
     expect(result.current.messages[2].text).toMatch(/Cannot reach the server/);
     expect(result.current.pending).toBe(false);
   });
+
+  it('notifies onMealsLogged when coach logs shared food', async () => {
+    const loggedMeal = {
+      id: 42,
+      name: 'Boiled Egg',
+      quantity: 2,
+      meal_type: 'Breakfast' as const,
+      calories: 156,
+      protein: 12.6,
+      carbs: 1.1,
+      fat: 10.6,
+      fiber: 0,
+      log_date: '2026-12-11',
+      logged_at: null,
+    };
+    const chatSpy = vi.spyOn(api, 'chat').mockResolvedValue({
+      reply: 'Logged 1 item.',
+      source: 'rules',
+      logged_meals: [loggedMeal],
+    });
+    const onMealsLogged = vi.fn();
+    const { result } = renderHook(() =>
+      useCoach({ selectedDate: '2026-12-11', onMealsLogged }),
+    );
+
+    await act(async () => {
+      await result.current.send('I had 2 boiled eggs for breakfast');
+    });
+
+    expect(chatSpy).toHaveBeenCalledWith('I had 2 boiled eggs for breakfast', '2026-12-11');
+    expect(onMealsLogged).toHaveBeenCalledWith([loggedMeal]);
+    expect(result.current.messages[2].loggedCount).toBe(1);
+  });
 });

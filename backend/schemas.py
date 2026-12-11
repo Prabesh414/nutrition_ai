@@ -221,11 +221,13 @@ class PersonalizedRecommendationsResponse(BaseModel):
 
 class ChatRequest(BaseModel):
     message: Annotated[str, Field(min_length=1, max_length=2000)]
+    log_date: Optional[date] = None
 
 
 class ChatResponse(BaseModel):
     reply: str
     source: Literal["llm", "rules"]
+    logged_meals: list[MealLogResponse] = Field(default_factory=list)
 
 
 class WaterLogCreate(BaseModel):

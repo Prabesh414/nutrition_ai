@@ -9,6 +9,7 @@ import json
 import logging
 import re
 from typing import Optional
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from backend.chat import _chain
@@ -32,7 +33,86 @@ SYSTEM_PROMPT = (
 )
 
 
-def _heuristic_parse(db: Session, text: str, default_meal_type: MealType = "Breakfast") -> list[QuickLogItemResponse]:
+def _match_catalogue_food(
+    db: Session,
+    query_text: str,
+    user_id: Optional[int] = None,
+) -> Optional[FoodItem]:
+    """Find the best matching FoodItem in the database (custom user dishes first)."""
+    clean_name = re.sub(r"[^\w\s]", "", query_text).strip()
+    if not clean_name:
+        return None
+
+    base_query = db.query(FoodItem)
+    if user_id is not None:
+        base_query = base_query.filter(
+            or_(FoodItem.user_id.is_(None), FoodItem.user_id == user_id)
+        )
+    else:
+        base_query = base_query.filter(FoodItem.user_id.is_(None))
+
+    base_query = base_query.order_by(FoodItem.user_id.is_(None))
+
+    matched = base_query.filter(FoodItem.name.ilike(f"%{clean_name}%")).first()
+    if matched is None:
+        first_word = clean_name.split()[0]
+        if len(first_word) > 2:
+            matched = base_query.filter(FoodItem.name.ilike(f"%{first_word}%")).first()
+    return matched
+
+
+_QUESTION_PREFIX_RE = re.compile(
+    r"^\s*(?:what|how|why|when|where|which|who|can\s+i|should\s+i|could\s+i|would\s+i|is\s+|are\s+|do\s+i|tell\s+me|suggest|recommend)\b",
+    re.IGNORECASE,
+)
+
+_LOG_PATTERNS = [
+    re.compile(
+        r"^\s*(?:for\s+(?P<slot>breakfast|lunch|dinner|snacks?)\s*,?\s*)?(?:i\s+)?(?:just\s+)?(?:ate|had|eaten|consumed|finished)\s+(?P<food>.+)$",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"^\s*(?:please\s+)?(?:log|add|track)\s+(?P<food>.+?)(?:\s+(?:to|for)\s+(?:my\s+)?(?P<slot>breakfast|lunch|dinner|snacks?|log|dashboard))?\s*$",
+        re.IGNORECASE,
+    ),
+]
+
+
+def extract_logged_meal_intent(message: str) -> tuple[Optional[str], Optional[MealType]]:
+    """Detect when a chat message shares eaten food to log, returning (food_text, meal_type)."""
+    trimmed = message.strip()
+    if not trimmed or trimmed.endswith("?") or _QUESTION_PREFIX_RE.match(trimmed):
+        return None, None
+
+    explicit_slot: Optional[MealType] = None
+    slot_match = re.search(r"\b(breakfast|lunch|dinner|snacks?)\b", trimmed, re.IGNORECASE)
+    if slot_match:
+        raw_slot = slot_match.group(1).lower()
+        explicit_slot = "Snack" if raw_slot.startswith("snack") else raw_slot.capitalize()  # type: ignore[assignment]
+
+    for pattern in _LOG_PATTERNS:
+        match = pattern.match(trimmed)
+        if match:
+            food_text = match.group("food").strip()
+            # Strip trailing "for breakfast/lunch/dinner/snack" from food_text
+            food_text = re.sub(
+                r"\s+(?:for|at)\s+(?:breakfast|lunch|dinner|snacks?)\s*$",
+                "",
+                food_text,
+                flags=re.IGNORECASE,
+            ).strip()
+            if len(food_text) >= 2:
+                return food_text, explicit_slot
+
+    return None, None
+
+
+def _heuristic_parse(
+    db: Session,
+    text: str,
+    default_meal_type: MealType = "Breakfast",
+    user_id: Optional[int] = None,
+) -> list[QuickLogItemResponse]:
     """Deterministic fallback matching against the food catalogue."""
     # Split on commas, semicolons, ' and ', newlines
     raw_parts = re.split(r",|;|\band\b|\n", text, flags=re.IGNORECASE)
@@ -59,22 +139,7 @@ def _heuristic_parse(db: Session, text: str, default_meal_type: MealType = "Brea
 
         # Search catalogue for best keyword match
         clean_name = re.sub(r"[^\w\s]", "", query_text).strip()
-        matched = None
-        if clean_name:
-            matched = (
-                db.query(FoodItem)
-                .filter(FoodItem.name.ilike(f"%{clean_name}%"))
-                .first()
-            )
-            if not matched:
-                # Try first word
-                first_word = clean_name.split()[0]
-                if len(first_word) > 2:
-                    matched = (
-                        db.query(FoodItem)
-                        .filter(FoodItem.name.ilike(f"%{first_word}%"))
-                        .first()
-                    )
+        matched = _match_catalogue_food(db, query_text, user_id=user_id)
 
         if matched:
             items.append(
@@ -113,6 +178,7 @@ def parse_quick_log(
     db: Session,
     text: str,
     default_meal_type: Optional[MealType] = None,
+    user_id: Optional[int] = None,
 ) -> QuickLogAIResponse:
     """Parse text into meal items via LLM or fallback heuristics."""
     meal_slot: MealType = default_meal_type or "Breakfast"
@@ -136,19 +202,37 @@ def parse_quick_log(
                         slot = str(row.get("meal_type", meal_slot)).capitalize()
                         if slot not in valid_slots:
                             slot = meal_slot
-                        items.append(
-                            QuickLogItemResponse(
-                                name=str(row.get("name", "Food Item")).title(),
-                                quantity=float(row.get("quantity", 1.0)),
-                                meal_type=slot,  # type: ignore[arg-type]
-                                calories=max(0.0, float(row.get("calories", 0.0))),
-                                protein=max(0.0, float(row.get("protein", 0.0))),
-                                carbs=max(0.0, float(row.get("carbs", 0.0))),
-                                fat=max(0.0, float(row.get("fat", 0.0))),
-                                fiber=max(0.0, float(row.get("fiber", 0.0))),
-                                confidence=1.0,
+                        raw_name = str(row.get("name", "Food Item")).strip()
+                        qty = max(0.1, float(row.get("quantity", 1.0)))
+                        db_match = _match_catalogue_food(db, raw_name, user_id=user_id)
+                        if db_match is not None:
+                            items.append(
+                                QuickLogItemResponse(
+                                    name=db_match.name.title(),
+                                    quantity=round(qty, 1),
+                                    meal_type=slot,  # type: ignore[arg-type]
+                                    calories=round(db_match.calories * qty, 1),
+                                    protein=round(db_match.protein * qty, 1),
+                                    carbs=round(db_match.carbohydrates * qty, 1),
+                                    fat=round(db_match.fat * qty, 1),
+                                    fiber=round(db_match.fiber * qty, 1),
+                                    confidence=0.95,
+                                )
                             )
-                        )
+                        else:
+                            items.append(
+                                QuickLogItemResponse(
+                                    name=raw_name.title() or "Food Item",
+                                    quantity=round(qty, 1),
+                                    meal_type=slot,  # type: ignore[arg-type]
+                                    calories=max(0.0, float(row.get("calories", 0.0))),
+                                    protein=max(0.0, float(row.get("protein", 0.0))),
+                                    carbs=max(0.0, float(row.get("carbs", 0.0))),
+                                    fat=max(0.0, float(row.get("fat", 0.0))),
+                                    fiber=max(0.0, float(row.get("fiber", 0.0))),
+                                    confidence=1.0,
+                                )
+                            )
                     return QuickLogAIResponse(
                         parsed_items=items,
                         summary_note="Parsed with AI Nutrition Assistant",
@@ -157,7 +241,7 @@ def parse_quick_log(
             except (json.JSONDecodeError, ValueError, KeyError) as err:
                 logger.info("LLM quick log JSON parse failed (%s), falling back to heuristics", err)
 
-    heuristic_items = _heuristic_parse(db, text, default_meal_type=meal_slot)
+    heuristic_items = _heuristic_parse(db, text, default_meal_type=meal_slot, user_id=user_id)
     return QuickLogAIResponse(
         parsed_items=heuristic_items,
         summary_note="Extracted from food database catalog",

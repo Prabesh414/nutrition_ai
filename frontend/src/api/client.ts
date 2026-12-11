@@ -307,8 +307,11 @@ export const api = {
     return request<ApiMealPlanResponse>(`/recommendations/daily-plan${q}`);
   },
 
-  chat(message: string): Promise<ApiChatResponse> {
-    return request<ApiChatResponse>('/chat', { method: 'POST', body: { message } });
+  chat(message: string, logDate?: string): Promise<ApiChatResponse> {
+    return request<ApiChatResponse>('/chat', {
+      method: 'POST',
+      body: logDate ? { message, log_date: logDate } : { message },
+    });
   },
 };
 

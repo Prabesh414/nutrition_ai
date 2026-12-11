@@ -5,9 +5,9 @@ import { useDraggable } from '../hooks/useDraggable';
 
 const QUICK_PROMPTS = [
   '📊 How are my calories & macros today?',
+  '🍳 I had 2 boiled eggs for breakfast',
   '🍗 Suggest a high-protein dinner',
   '🌾 How can I get more dietary fiber?',
-  '💧 Tips to stay hydrated & energized',
 ];
 
 function FormattedText({ text }: { text: string }) {
@@ -67,6 +67,9 @@ function MessageList({
           className={`chat-bubble ${message.sender === 'user' ? 'user-bubble' : 'coach-bubble'}`}
         >
           {message.sender === 'user' ? message.text : <FormattedText text={message.text} />}
+          {message.loggedCount && message.loggedCount > 0 && (
+            <div className="coach-logged-pill">✓ Logged {message.loggedCount} item{message.loggedCount === 1 ? '' : 's'} to dashboard</div>
+          )}
         </div>
       ))}
       {pending && <div className="chat-bubble coach-bubble chat-typing">Thinking…</div>}

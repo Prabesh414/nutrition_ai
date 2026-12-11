@@ -31,7 +31,10 @@ function App() {
   const { user } = session;
 
   const dailyLog = useDailyLog(Boolean(user));
-  const coach = useCoach();
+  const coach = useCoach({
+    selectedDate: dailyLog.selectedDate,
+    onMealsLogged: () => dailyLog.refresh(),
+  });
 
   const [showLanding, setShowLanding] = useState(false);
   const [activeSection, setActiveSection] = useState<LandingSection>('home');
@@ -236,7 +239,11 @@ function App() {
               profile={user.profile}
               avatarUrl={avatarUrl}
               onSaveProfile={handleSaveProfile}
-              onBackToDashboard={() => setActiveProfileView('dashboard')}
+              onBackToDashboard={() => {
+                setShowLanding(false);
+                setActiveProfileView('dashboard');
+                setActiveDashboardTab('overview');
+              }}
               onOpenCoach={() => {
                 setActiveProfileView('dashboard');
                 setActiveDashboardTab('coach');

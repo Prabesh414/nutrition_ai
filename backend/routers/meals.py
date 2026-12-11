@@ -230,7 +230,12 @@ def quick_log_with_ai(
     db: Session = Depends(get_db),
 ):
     """Parse natural language meal text into structured foods ready to log."""
-    return parse_quick_log(db, payload.text, default_meal_type=payload.meal_type)
+    return parse_quick_log(
+        db,
+        payload.text,
+        default_meal_type=payload.meal_type,
+        user_id=current_user.id,
+    )
 
 
 @router.get("/analytics", response_model=AnalyticsSummaryResponse)
