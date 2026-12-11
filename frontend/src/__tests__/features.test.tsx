@@ -158,14 +158,15 @@ describe('Advanced Analytics & Features UI', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders hydration tracker and adds water log', async () => {
-    vi.spyOn(api, 'getWaterSummary').mockResolvedValue(MOCK_WATER);
-    const addSpy = vi.spyOn(api, 'addWaterLog').mockResolvedValue({
-      id: 3,
-      amount_ml: 250,
-      log_date: '2026-10-09',
-      logged_at: null,
-    });
+  it('renders hydration tracker and adds water log optimistically without refetching summary', async () => {
+    const summarySpy = vi.spyOn(api, 'getWaterSummary').mockResolvedValue(MOCK_WATER);
+    let resolveAdd!: (value: { id: number; amount_ml: number; log_date: string; logged_at: string | null }) => void;
+    const addSpy = vi.spyOn(api, 'addWaterLog').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveAdd = resolve;
+        }),
+    );
 
     render(<HydrationCard selectedDate="2026-10-09" isToday={true} />);
 
@@ -175,11 +176,69 @@ describe('Advanced Analytics & Features UI', () => {
     });
 
     const addBtn = screen.getByRole('button', { name: /\+250 ml/i });
+    fireEvent.click(addBtn);
+
+    // UI updates immediately before the network call resolves, and button stays enabled for rapid clicks.
+    expect(screen.getByText('1,000')).toBeTruthy();
+    expect(screen.getByText('40%')).toBeTruthy();
+    expect(addBtn.hasAttribute('disabled')).toBe(false);
+    expect(addSpy).toHaveBeenCalledWith(250, '2026-10-09');
+
     await act(async () => {
-      fireEvent.click(addBtn);
+      resolveAdd({
+        id: 3,
+        amount_ml: 250,
+        log_date: '2026-10-09',
+        logged_at: null,
+      });
     });
 
-    expect(addSpy).toHaveBeenCalledWith(250, '2026-10-09');
+    // Only the initial summary load ran; no redundant second GET /summary.
+    expect(summarySpy).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('1,000')).toBeTruthy();
+  });
+
+  it('rolls back optimistic water log if the API request fails', async () => {
+    vi.spyOn(api, 'getWaterSummary').mockResolvedValue(MOCK_WATER);
+    vi.spyOn(api, 'addWaterLog').mockRejectedValue(new Error('network error'));
+
+    render(<HydrationCard selectedDate="2026-10-09" isToday={true} />);
+
+    await waitFor(() => {
+      expect(screen.getByText('750')).toBeTruthy();
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /\+250 ml/i }));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('750')).toBeTruthy();
+      expect(screen.getByText('30%')).toBeTruthy();
+    });
+  });
+
+  it('deletes a water log optimistically without refetching summary', async () => {
+    const summarySpy = vi.spyOn(api, 'getWaterSummary').mockResolvedValue(MOCK_WATER);
+    const delSpy = vi.spyOn(api, 'deleteWaterLog').mockResolvedValue(undefined);
+
+    render(<HydrationCard selectedDate="2026-10-09" isToday={true} />);
+
+    await waitFor(() => {
+      expect(screen.getByText('750')).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /View 2 logged entries/i }));
+    const deleteButtons = screen.getAllByTitle('Delete entry');
+
+    await act(async () => {
+      fireEvent.click(deleteButtons[0]);
+    });
+
+    expect(delSpy).toHaveBeenCalledWith(1);
+    expect(screen.getByText('500')).toBeTruthy();
+    expect(screen.getByText('20%')).toBeTruthy();
+    expect(summarySpy).toHaveBeenCalledTimes(1);
   });
 
   it('renders analytics streak and adherence score', async () => {

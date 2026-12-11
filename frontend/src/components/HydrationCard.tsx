@@ -1,30 +1,65 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { api } from '../api/client';
-import type { ApiWaterSummary } from '../api/types';
+import type { ApiWaterLog, ApiWaterSummary } from '../api/types';
 
 interface HydrationCardProps {
   selectedDate: string;
   isToday: boolean;
 }
 
+const DEFAULT_TARGET_ML = 2500;
+
+function computeProgressPct(totalMl: number, targetMl: number): number {
+  if (targetMl <= 0) return 0;
+  return Math.round(Math.min(100, (totalMl / targetMl) * 100) * 10) / 10;
+}
+
+function applyLogsUpdate(
+  prev: ApiWaterSummary | null,
+  selectedDate: string,
+  updater: (logs: ApiWaterLog[]) => ApiWaterLog[],
+): ApiWaterSummary {
+  const targetMl = prev?.target_ml ?? DEFAULT_TARGET_ML;
+  const nextLogs = updater(prev?.logs ?? []);
+  const totalMl = Math.round(nextLogs.reduce((sum, item) => sum + item.amount_ml, 0) * 10) / 10;
+  return {
+    log_date: prev?.log_date ?? selectedDate,
+    total_ml: totalMl,
+    target_ml: targetMl,
+    progress_pct: computeProgressPct(totalMl, targetMl),
+    logs: nextLogs,
+  };
+}
+
 export function HydrationCard({ selectedDate, isToday }: HydrationCardProps) {
   const [summary, setSummary] = useState<ApiWaterSummary | null>(null);
   const [loading, setLoading] = useState(false);
-  const [logging, setLogging] = useState(false);
   const [customMl, setCustomMl] = useState<number>(300);
   const [showCustom, setShowCustom] = useState(false);
   const [showLogs, setShowLogs] = useState(false);
 
+  const activeDateRef = useRef(selectedDate);
+  const nextTempIdRef = useRef(-1);
+
+  useEffect(() => {
+    activeDateRef.current = selectedDate;
+  }, [selectedDate]);
+
   const loadWater = useCallback(async () => {
+    const requestDate = selectedDate;
     try {
       setLoading(true);
-      const data = await api.getWaterSummary(selectedDate);
-      setSummary(data);
+      const data = await api.getWaterSummary(requestDate);
+      if (activeDateRef.current === requestDate) {
+        setSummary(data);
+      }
     } catch {
       // Non-fatal if water fails to load
     } finally {
-      setLoading(false);
+      if (activeDateRef.current === requestDate) {
+        setLoading(false);
+      }
     }
   }, [selectedDate]);
 
@@ -33,41 +68,82 @@ export function HydrationCard({ selectedDate, isToday }: HydrationCardProps) {
   }, [loadWater]);
 
   const handleAddWater = async (amount: number) => {
-    if (logging) return;
+    const requestDate = selectedDate;
+    const tempId = nextTempIdRef.current;
+    nextTempIdRef.current -= 1;
+
+    const optimisticLog: ApiWaterLog = {
+      id: tempId,
+      amount_ml: amount,
+      log_date: requestDate,
+      logged_at: null,
+    };
+
+    setShowCustom(false);
+    setSummary((prev) => applyLogsUpdate(prev, requestDate, (logs) => [optimisticLog, ...logs]));
+
     try {
-      setLogging(true);
-      await api.addWaterLog(amount, selectedDate);
-      await loadWater();
+      const created = await api.addWaterLog(amount, requestDate);
+      if (activeDateRef.current === requestDate) {
+        setSummary((prev) =>
+          applyLogsUpdate(prev, requestDate, (logs) =>
+            logs.map((item) => (item.id === tempId ? created : item)),
+          ),
+        );
+      }
     } catch {
-      // Handled gracefully
-    } finally {
-      setLogging(false);
-      setShowCustom(false);
+      if (activeDateRef.current === requestDate) {
+        setSummary((prev) =>
+          applyLogsUpdate(prev, requestDate, (logs) => logs.filter((item) => item.id !== tempId)),
+        );
+      }
     }
   };
 
   const handleDeleteLog = async (id: number) => {
+    if (id < 0) return;
+    const requestDate = selectedDate;
+    let removed: ApiWaterLog | undefined;
+
+    setSummary((prev) => {
+      removed = prev?.logs.find((item) => item.id === id);
+      return applyLogsUpdate(prev, requestDate, (logs) => logs.filter((item) => item.id !== id));
+    });
+
     try {
       await api.deleteWaterLog(id);
-      await loadWater();
     } catch {
-      // Handled gracefully
+      const restoreItem = removed;
+      if (activeDateRef.current === requestDate && restoreItem) {
+        setSummary((prev) =>
+          applyLogsUpdate(prev, requestDate, (logs) => [restoreItem, ...logs]),
+        );
+      }
     }
   };
 
   const handleReset = async () => {
     if (!window.confirm('Reset water logged for this day?')) return;
+    const requestDate = selectedDate;
+    let snapshot: ApiWaterSummary | null = null;
+
+    setSummary((prev) => {
+      snapshot = prev;
+      return applyLogsUpdate(prev, requestDate, () => []);
+    });
+
     try {
-      await api.resetWaterDay(selectedDate);
-      await loadWater();
+      await api.resetWaterDay(requestDate);
     } catch {
-      // Handled gracefully
+      if (activeDateRef.current === requestDate && snapshot) {
+        setSummary(snapshot);
+      }
     }
   };
 
   const totalMl = summary?.total_ml ?? 0;
-  const targetMl = summary?.target_ml ?? 2500;
-  const progressPct = summary?.progress_pct ?? Math.min(100, Math.round((totalMl / targetMl) * 100));
+  const targetMl = summary?.target_ml ?? DEFAULT_TARGET_ML;
+  const progressPct = summary?.progress_pct ?? computeProgressPct(totalMl, targetMl);
   const glasses = Math.round((totalMl / 250) * 10) / 10;
 
   return (
@@ -133,7 +209,7 @@ export function HydrationCard({ selectedDate, isToday }: HydrationCardProps) {
             <button
               type="button"
               className="btn-water-quick"
-              disabled={logging || loading}
+              disabled={loading}
               onClick={() => handleAddWater(250)}
             >
               +250 ml <span>(Cup)</span>
@@ -141,7 +217,7 @@ export function HydrationCard({ selectedDate, isToday }: HydrationCardProps) {
             <button
               type="button"
               className="btn-water-quick"
-              disabled={logging || loading}
+              disabled={loading}
               onClick={() => handleAddWater(500)}
             >
               +500 ml <span>(Bottle)</span>
@@ -149,7 +225,7 @@ export function HydrationCard({ selectedDate, isToday }: HydrationCardProps) {
             <button
               type="button"
               className="btn-water-quick"
-              disabled={logging || loading}
+              disabled={loading}
               onClick={() => handleAddWater(750)}
             >
               +750 ml <span>(Large)</span>
@@ -183,7 +259,7 @@ export function HydrationCard({ selectedDate, isToday }: HydrationCardProps) {
               <button
                 type="button"
                 className="btn-save-water"
-                disabled={logging || customMl <= 0}
+                disabled={customMl <= 0}
                 onClick={() => handleAddWater(customMl)}
               >
                 Log {customMl} ml
