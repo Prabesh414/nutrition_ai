@@ -185,7 +185,16 @@ function App() {
       {showLandingPages ? (
         <Landing
           section={activeSection}
-          onGetStarted={() => setModal('signup')}
+          isAuthenticated={Boolean(user)}
+          onGetStarted={() => {
+            if (user) {
+              setShowLanding(false);
+              setActiveDashboardTab('overview');
+              setActiveProfileView('dashboard');
+            } else {
+              setModal('signup');
+            }
+          }}
           onSelectSection={setActiveSection}
           searchQuery={searchQuery}
           onSearchQueryChange={setSearchQuery}

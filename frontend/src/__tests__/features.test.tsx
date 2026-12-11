@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../api/client';
 import { AnalyticsBar } from '../components/AnalyticsBar';
 import { HydrationCard } from '../components/HydrationCard';
+import { Landing } from '../components/Landing';
 import { MealPlanModal } from '../components/MealPlanModal';
 import { QuickLogAIModal } from '../components/QuickLogAIModal';
 import { SubstitutionModal } from '../components/SubstitutionModal';
@@ -355,5 +356,27 @@ describe('Advanced Analytics & Features UI', () => {
     expect(onBatchLog).toHaveBeenCalledWith([
       expect.objectContaining({ name: 'Boiled Egg', quantity: 2, calories: 156 }),
     ]);
+  });
+
+  it('hides features signup banner and switches hero CTA to Go to Dashboard when authenticated', () => {
+    const baseProps = {
+      onGetStarted: vi.fn(),
+      onSelectSection: vi.fn(),
+      searchQuery: '',
+      onSearchQueryChange: vi.fn(),
+      onSearch: vi.fn(),
+      searchResults: [],
+      searched: false,
+      searching: false,
+    };
+
+    const { rerender } = render(<Landing section="features" isAuthenticated={false} {...baseProps} />);
+    expect(screen.getByText(/Ready to take control of your daily nutrition\?/i)).toBeTruthy();
+
+    rerender(<Landing section="features" isAuthenticated={true} {...baseProps} />);
+    expect(screen.queryByText(/Ready to take control of your daily nutrition\?/i)).toBeNull();
+
+    rerender(<Landing section="home" isAuthenticated={true} {...baseProps} />);
+    expect(screen.getByRole('button', { name: /Go to Dashboard/i })).toBeTruthy();
   });
 });

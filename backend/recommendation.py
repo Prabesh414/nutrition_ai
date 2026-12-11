@@ -253,109 +253,121 @@ def get_substitutions(
     food_id: int,
     dietary_preference: str = "None",
     k: int = 5,
+    original: Optional[object] = None,
 ) -> list[dict]:
     """Find healthy smart substitutions for a specific food item.
 
-    Matches alternative foods with similar macronutrient profiles and calculates
-    the proportional serving multiplier to match caloric and protein targets.
+    Reuses the cached dietary index and vectorized NumPy scoring so requests
+    do not re-download and iterate over the full food catalogue.
     """
     from backend.database import FoodItem
 
-    original = db.query(FoodItem).filter(FoodItem.id == food_id).first()
+    if original is None:
+        original = db.query(FoodItem).filter(FoodItem.id == food_id).first()
     if original is None:
         return []
 
     preference = _normalise_preference(dietary_preference)
-    query = db.query(FoodItem).filter(FoodItem.id != food_id)
-    if preference == "vegetarian":
-        query = query.filter(FoodItem.is_vegetarian.is_(True))
-    elif preference == "vegan":
-        query = query.filter(FoodItem.is_vegan.is_(True))
+    index = _get_index(db, preference)
+    if index is None or index.frame.empty:
+        return []
 
-    candidates = query.all()
-    if not candidates:
+    df = index.frame[index.frame["id"] != food_id]
+    if df.empty:
         return []
 
     orig_cals = max(float(original.calories), 1.0)
     orig_p = float(original.protein)
     orig_c = float(original.carbohydrates)
     orig_f = float(original.fat)
+    orig_fiber = float(original.fiber)
+    orig_is_vegan = bool(original.is_vegan)
+    orig_is_veg = bool(original.is_vegetarian)
+    orig_name = str(original.name).title()
 
-    scored: list[dict] = []
-    for cand in candidates:
-        cand_cals = max(float(cand.calories), 1.0)
-        # Determine multiplier to approximate original calories
-        raw_mult = orig_cals / cand_cals
-        # Keep multiplier within a sensible portion range [0.25, 4.0]
-        mult = round(float(np.clip(raw_mult, 0.25, 4.0)), 2)
+    cals_arr = df["calories"].to_numpy(dtype=float)
+    prot_arr = df["protein"].to_numpy(dtype=float)
+    carb_arr = df["carbohydrates"].to_numpy(dtype=float)
+    fat_arr = df["fat"].to_numpy(dtype=float)
+    fib_arr = df["fiber"].to_numpy(dtype=float)
 
-        adj_cals = round(cand.calories * mult, 1)
-        adj_p = round(cand.protein * mult, 1)
-        adj_c = round(cand.carbohydrates * mult, 1)
-        adj_f = round(cand.fat * mult, 1)
-        adj_fib = round(cand.fiber * mult, 1)
+    cand_cals = np.maximum(cals_arr, 1.0)
+    mult = np.round(np.clip(orig_cals / cand_cals, 0.25, 4.0), 2)
 
-        # Macro distance penalty
-        p_diff = abs(adj_p - orig_p)
-        c_diff = abs(adj_c - orig_c)
-        f_diff = abs(adj_f - orig_f)
-        cal_diff = abs(adj_cals - orig_cals)
+    adj_cals = np.round(cals_arr * mult, 1)
+    adj_p = np.round(prot_arr * mult, 1)
+    adj_c = np.round(carb_arr * mult, 1)
+    adj_f = np.round(fat_arr * mult, 1)
+    adj_fib = np.round(fib_arr * mult, 1)
 
-        # Match score from 0.0 to 1.0
-        score = 1.0 / (1.0 + (cal_diff / orig_cals) + (p_diff / max(orig_p, 5.0)) + 0.5 * (c_diff / max(orig_c, 10.0)) + 0.5 * (f_diff / max(orig_f, 5.0)))
-        score = float(np.clip(score, 0.05, 0.99))
+    raw_scores = 1.0 / (
+        1.0
+        + np.abs(adj_cals - orig_cals) / orig_cals
+        + np.abs(adj_p - orig_p) / max(orig_p, 5.0)
+        + 0.5 * np.abs(adj_c - orig_c) / max(orig_c, 10.0)
+        + 0.5 * np.abs(adj_f - orig_f) / max(orig_f, 5.0)
+    )
+    scores = np.round(np.clip(raw_scores, 0.05, 0.99), 3)
 
-        # Build informative reason
-        reason_parts = []
-        if adj_p >= orig_p and adj_p > 0:
-            diff = round(adj_p - orig_p, 1)
+    top_count = min(max(1, k), len(df))
+    top_positions = np.argsort(-scores, kind="stable")[:top_count]
+
+    results: list[dict] = []
+    for pos in top_positions:
+        row = df.iloc[int(pos)]
+        m = float(mult[pos])
+        ac = float(adj_cals[pos])
+        ap = float(adj_p[pos])
+        afib = float(adj_fib[pos])
+
+        reason_parts: list[str] = []
+        if ap >= orig_p and ap > 0:
+            diff = round(ap - orig_p, 1)
             reason_parts.append(f"+{diff}g more protein" if diff > 0.5 else "Equivalent protein")
-        if adj_fib > original.fiber + 1.0:
-            reason_parts.append(f"+{round(adj_fib - original.fiber, 1)}g fiber")
-        if cand.is_vegan and not original.is_vegan:
+        if afib > orig_fiber + 1.0:
+            reason_parts.append(f"+{round(afib - orig_fiber, 1)}g fiber")
+        cand_is_vegan = bool(row["is_vegan"])
+        cand_is_veg = bool(row["is_vegetarian"])
+        if cand_is_vegan and not orig_is_vegan:
             reason_parts.append("100% plant-based / vegan")
-        elif cand.is_vegetarian and not original.is_vegetarian:
+        elif cand_is_veg and not orig_is_veg:
             reason_parts.append("Vegetarian alternative")
 
-        reason = ", ".join(reason_parts) if reason_parts else f"Similar energy profile (~{round(adj_cals)} kcal)"
+        reason = ", ".join(reason_parts) if reason_parts else f"Similar energy profile (~{round(ac)} kcal)"
 
-        serving_label = cand.serving_size or "1 serving"
-        if mult == 1.0:
-            adj_serving = serving_label
-        else:
-            adj_serving = f"{mult}x portion ({serving_label})"
+        serving_label = str(row["serving_size"] or "1 serving")
+        adj_serving = serving_label if m == 1.0 else f"{m}x portion ({serving_label})"
 
-        scored.append(
+        results.append(
             {
                 "food": {
-                    "id": cand.id,
-                    "name": str(cand.name).title(),
-                    "serving_size": str(cand.serving_size),
-                    "region": str(cand.region),
-                    "calories": float(cand.calories),
-                    "fat": float(cand.fat),
-                    "carbohydrates": float(cand.carbohydrates),
-                    "protein": float(cand.protein),
-                    "fiber": float(cand.fiber),
-                    "sugars": float(cand.sugars),
-                    "is_vegetarian": bool(cand.is_vegetarian),
-                    "is_vegan": bool(cand.is_vegan),
+                    "id": int(row["id"]),
+                    "name": str(row["name"]).title(),
+                    "serving_size": str(row["serving_size"]),
+                    "region": str(row["region"]),
+                    "calories": float(row["calories"]),
+                    "fat": float(row["fat"]),
+                    "carbohydrates": float(row["carbohydrates"]),
+                    "protein": float(row["protein"]),
+                    "fiber": float(row["fiber"]),
+                    "sugars": float(row["sugars"]),
+                    "is_vegetarian": cand_is_veg,
+                    "is_vegan": cand_is_vegan,
                 },
-                "original_food_name": str(original.name).title(),
-                "serving_multiplier": mult,
+                "original_food_name": orig_name,
+                "serving_multiplier": m,
                 "adjusted_serving_size": adj_serving,
-                "adjusted_calories": adj_cals,
-                "adjusted_protein": adj_p,
-                "adjusted_carbs": adj_c,
-                "adjusted_fat": adj_f,
-                "adjusted_fiber": adj_fib,
-                "match_score": round(score, 3),
+                "adjusted_calories": ac,
+                "adjusted_protein": ap,
+                "adjusted_carbs": float(adj_c[pos]),
+                "adjusted_fat": float(adj_f[pos]),
+                "adjusted_fiber": afib,
+                "match_score": float(scores[pos]),
                 "reason": reason,
             }
         )
 
-    scored.sort(key=lambda x: x["match_score"], reverse=True)
-    return scored[:max(1, k)]
+    return results
 
 
 def generate_daily_meal_plan(

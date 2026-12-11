@@ -21,6 +21,32 @@ def test_food_substitutions(client, register_user):
     assert "reason" in sub
 
 
+def test_food_substitutions_reuses_cached_index(client, db, register_user, monkeypatch):
+    from backend import recommendation
+
+    recommendation.invalidate_cache()
+    headers, _ = register_user()
+    food_id = client.get("/api/v1/foods?query=egg").json()[0]["id"]
+
+    load_calls = 0
+    real_load_frame = recommendation._load_frame
+
+    def counting_load_frame(*args, **kwargs):
+        nonlocal load_calls
+        load_calls += 1
+        return real_load_frame(*args, **kwargs)
+
+    monkeypatch.setattr(recommendation, "_load_frame", counting_load_frame)
+
+    first = client.get(f"/api/v1/recommendations/substitutions?food_id={food_id}&limit=4", headers=headers)
+    second = client.get(f"/api/v1/recommendations/substitutions?food_id={food_id}&limit=4", headers=headers)
+
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert first.json() == second.json()
+    assert load_calls == 1
+
+
 def test_daily_meal_plan_generation(client, register_user):
     headers, _ = register_user()
 

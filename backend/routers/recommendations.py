@@ -128,6 +128,7 @@ def get_food_substitutions(
         food_id=food_id,
         dietary_preference=dietary_preference or "None",
         k=limit,
+        original=original,
     )
 
     return SubstitutionResponse(

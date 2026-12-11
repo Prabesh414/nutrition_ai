@@ -7,6 +7,7 @@ import type { LandingSection } from './Navbar';
 
 interface LandingProps {
   section: LandingSection;
+  isAuthenticated: boolean;
   onGetStarted: () => void;
   onSelectSection: (section: LandingSection) => void;
   searchQuery: string;
@@ -25,7 +26,11 @@ function dietBadge(food: ApiFood): string {
   return 'Non-Vegetarian';
 }
 
-function Hero({ onGetStarted, onSelectSection }: Pick<LandingProps, 'onGetStarted' | 'onSelectSection'>) {
+function Hero({
+  isAuthenticated,
+  onGetStarted,
+  onSelectSection,
+}: Pick<LandingProps, 'isAuthenticated' | 'onGetStarted' | 'onSelectSection'>) {
   const [heroIndex, setHeroIndex] = useState(0);
   const [discovery, setDiscovery] = useState<DiscoveryItem>(DISCOVERY_ITEMS[0]);
   const [insightIndex, setInsightIndex] = useState(() => dailyInsightIndex(DISCOVERY_ITEMS[0].insights.length));
@@ -69,7 +74,9 @@ function Hero({ onGetStarted, onSelectSection }: Pick<LandingProps, 'onGetStarte
             meals, and monitor your nutrition progress — all in one place.
           </p>
           <div className="cta-group">
-            <button className="btn-flat-primary" onClick={onGetStarted}>Get Started</button>
+            <button className="btn-flat-primary" onClick={onGetStarted}>
+              {isAuthenticated ? 'Go to Dashboard' : 'Get Started'}
+            </button>
             <button className="btn-flat-secondary" onClick={() => onSelectSection('search')}>
               Search Foods
             </button>
@@ -355,7 +362,11 @@ function FoodSearch({
   );
 }
 
-function Features({ onGetStarted, onSelectSection }: Pick<LandingProps, 'onGetStarted' | 'onSelectSection'>) {
+function Features({
+  isAuthenticated,
+  onGetStarted,
+  onSelectSection,
+}: Pick<LandingProps, 'isAuthenticated' | 'onGetStarted' | 'onSelectSection'>) {
   const cards = [
     {
       badge: 'Nutrition',
@@ -415,20 +426,22 @@ function Features({ onGetStarted, onSelectSection }: Pick<LandingProps, 'onGetSt
         ))}
       </div>
 
-      <div className="features-cta-banner">
-        <div className="cta-banner-content">
-          <h3>Ready to take control of your daily nutrition?</h3>
-          <p>Join thousands optimizing their energy, fitness, and vitality with personalized meal intelligence.</p>
+      {!isAuthenticated && (
+        <div className="features-cta-banner">
+          <div className="cta-banner-content">
+            <h3>Ready to take control of your daily nutrition?</h3>
+            <p>Join thousands optimizing their energy, fitness, and vitality with personalized meal intelligence.</p>
+          </div>
+          <div className="cta-banner-buttons">
+            <button className="btn-flat-primary" onClick={onGetStarted}>
+              Get Started Free
+            </button>
+            <button className="btn-flat-secondary" onClick={() => onSelectSection('search')}>
+              Explore Food Database
+            </button>
+          </div>
         </div>
-        <div className="cta-banner-buttons">
-          <button className="btn-flat-primary" onClick={onGetStarted}>
-            Get Started Free
-          </button>
-          <button className="btn-flat-secondary" onClick={() => onSelectSection('search')}>
-            Explore Food Database
-          </button>
-        </div>
-      </div>
+      )}
     </section>
   );
 }
@@ -436,8 +449,20 @@ function Features({ onGetStarted, onSelectSection }: Pick<LandingProps, 'onGetSt
 export function Landing(props: LandingProps) {
   const { section } = props;
   if (section === 'home') {
-    return <Hero onGetStarted={props.onGetStarted} onSelectSection={props.onSelectSection} />;
+    return (
+      <Hero
+        isAuthenticated={props.isAuthenticated}
+        onGetStarted={props.onGetStarted}
+        onSelectSection={props.onSelectSection}
+      />
+    );
   }
   if (section === 'search') return <FoodSearch {...props} />;
-  return <Features onGetStarted={props.onGetStarted} onSelectSection={props.onSelectSection} />;
+  return (
+    <Features
+      isAuthenticated={props.isAuthenticated}
+      onGetStarted={props.onGetStarted}
+      onSelectSection={props.onSelectSection}
+    />
+  );
 }
