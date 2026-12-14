@@ -6,7 +6,18 @@ the previous ad-hoc `ALTER TABLE` helpers have been removed.
 """
 from datetime import date, datetime
 
-from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, String, create_engine
+from sqlalchemy import (
+    Boolean,
+    Date,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    UniqueConstraint,
+    create_engine,
+)
 from sqlalchemy.orm import Mapped, declarative_base, mapped_column, relationship, sessionmaker
 from sqlalchemy.sql import func
 
@@ -51,6 +62,12 @@ class User(Base):
     )
     custom_foods: Mapped[list["FoodItem"]] = relationship(
         back_populates="owner", cascade="all, delete-orphan"
+    )
+    devices: Mapped[list["WearableDevice"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+    activity_samples: Mapped[list["ActivitySample"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
     )
 
     @property
@@ -138,6 +155,70 @@ class WeightLog(Base):
     user: Mapped[User] = relationship(back_populates="weight_logs")
 
     __table_args__ = (Index("ix_weight_logs_user_date", "user_id", "log_date"),)
+
+
+class WearableDevice(Base):
+    """A smart watch or band paired to a user.
+
+    `is_mock` is not decoration. No vendor integration exists yet, so every
+    row this app creates is a simulation; the flag keeps that visible in the
+    API and the UI instead of letting synthetic data pass as measured.
+    """
+
+    __tablename__ = "wearable_devices"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    preset_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    vendor: Mapped[str] = mapped_column(String(64), nullable=False)
+    model_name: Mapped[str] = mapped_column(String(96), nullable=False)
+    is_mock: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False, index=True)
+    battery_pct: Mapped[int] = mapped_column(Integer, default=100)
+    last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    connected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    user: Mapped[User] = relationship(back_populates="devices")
+    samples: Mapped[list["ActivitySample"]] = relationship(
+        back_populates="device", cascade="all, delete-orphan"
+    )
+
+
+class ActivitySample(Base):
+    """One minute of telemetry streamed from a wearable.
+
+    Scoped to a calendar day the same way `MealLog` is: the dashboard reports
+    on the wearer's local day, and deriving it from a UTC timestamp puts a
+    late-evening workout on the wrong day. `minute_of_day` is stored so the
+    day can be rebuilt and extended without re-deriving it from the timestamp.
+    """
+
+    __tablename__ = "activity_samples"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    device_id: Mapped[int] = mapped_column(
+        ForeignKey("wearable_devices.id", ondelete="CASCADE"), nullable=False
+    )
+    log_date: Mapped[date] = mapped_column(Date, nullable=False, default=date.today, index=True)
+    minute_of_day: Mapped[int] = mapped_column(Integer, nullable=False)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    activity_state: Mapped[str] = mapped_column(String(16), default="rest", nullable=False)
+    heart_rate_bpm: Mapped[int] = mapped_column(Integer, default=0)
+    steps: Mapped[int] = mapped_column(Integer, default=0)
+    calories_burned: Mapped[float] = mapped_column(Float, default=0.0)
+    distance_km: Mapped[float] = mapped_column(Float, default=0.0)
+    spo2_pct: Mapped[float] = mapped_column(Float, default=97.0)
+
+    user: Mapped[User] = relationship(back_populates="activity_samples")
+    device: Mapped[WearableDevice] = relationship(back_populates="samples")
+
+    __table_args__ = (
+        Index("ix_activity_samples_user_date", "user_id", "log_date"),
+        # One row per device-minute: a re-sync must update the day in place
+        # rather than stacking a second copy of it on top.
+        UniqueConstraint("device_id", "log_date", "minute_of_day", name="uq_activity_sample_minute"),
+    )
 
 
 class FoodItem(Base):

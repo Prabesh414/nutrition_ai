@@ -131,9 +131,19 @@ class NutrientTotals(BaseModel):
 class DailySummaryResponse(BaseModel):
     log_date: date
     consumed: NutrientTotals
+    #: Already includes `activity_bonus_calories`. Clients show this figure.
     targets: NutrientTotals
     remaining: NutrientTotals
     meals: list[MealLogResponse]
+    #: The target before any activity was counted, so the adjustment can be
+    #: itemised rather than silently folded in. Every mainstream tracker that
+    #: moves the goal with activity shows the adjustment as its own line;
+    #: a goal that changes with no stated reason reads as a bug.
+    base_target_calories: float = 0.0
+    #: Credited active energy: `max(0, active - floor) * factor`. Discounted
+    #: deliberately -- wearable burn estimates run optimistic, and ours are
+    #: simulated, so the full figure is never granted.
+    activity_bonus_calories: float = 0.0
 
 
 class DailyHistoryPoint(BaseModel):
@@ -371,3 +381,185 @@ class WeightHistoryResponse(BaseModel):
     change_kg: float
     entries: list[WeightLogResponse]
 
+
+# ---------------------------------------------------------------------------
+# Live activity tracking (wearables)
+# ---------------------------------------------------------------------------
+
+ActivityState = Literal["sleep", "rest", "light", "walk", "workout"]
+
+
+class DevicePresetResponse(BaseModel):
+    """A mock device the user can pair with, offered by the connect screen."""
+
+    key: str
+    vendor: str
+    model_name: str
+    description: str
+
+
+class DeviceConnectRequest(BaseModel):
+    preset_key: Annotated[str, Field(min_length=1, max_length=64)]
+    # Days of history to backfill so trends are not empty on first connect.
+    backfill_days: Annotated[int, Field(ge=0, le=30)] = 7
+
+
+class WearableDeviceResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    preset_key: str
+    vendor: str
+    model_name: str
+    is_mock: bool
+    is_active: bool
+    battery_pct: int
+    last_synced_at: Optional[datetime] = None
+    connected_at: Optional[datetime] = None
+
+
+class ActivitySampleResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    minute_of_day: int
+    recorded_at: datetime
+    activity_state: str
+    heart_rate_bpm: int
+    steps: int
+    calories_burned: float
+    distance_km: float
+    spo2_pct: float
+
+
+class WorkoutSessionResponse(BaseModel):
+    name: str
+    started_at: datetime
+    ended_at: datetime
+    duration_minutes: int
+    calories_burned: float
+    avg_heart_rate: int
+    peak_heart_rate: int
+    distance_km: float
+    steps: int
+
+
+class HeartRateZoneBand(BaseModel):
+    """One named heart-rate zone: its bounds, and the time spent in it.
+
+    Garmin and Whoop both present time-in-zone as its own summary rather than
+    as a wash behind the day's trace, which keeps the trace readable. Carrying
+    the minutes on the band means the two can never be computed from different
+    thresholds.
+    """
+
+    name: str
+    min_bpm: int
+    max_bpm: int
+    minutes: int = 0
+
+
+class ActivityGoals(BaseModel):
+    steps: int
+    active_calories: float
+    exercise_minutes: int
+    sleep_hours: float
+
+
+class ActivitySummaryResponse(BaseModel):
+    log_date: date
+    device: Optional[WearableDeviceResponse] = None
+    steps: int
+    distance_km: float
+    total_calories_burned: float
+    active_calories_burned: float
+    active_minutes: int
+    exercise_minutes: int
+    stand_hours: int
+    avg_heart_rate: int
+    resting_heart_rate: int
+    max_heart_rate: int
+    avg_spo2_pct: float
+    sleep_hours: float
+    sleep_quality_pct: float
+    sample_count: int
+    last_sample_at: Optional[datetime] = None
+    goals: ActivityGoals
+    hourly_steps: list[int]
+    hourly_heart_rate: list[int]
+    hourly_distance_km: list[float]
+    hourly_hr_min: list[int]
+    hourly_hr_max: list[int]
+    hourly_active_calories: list[float]
+    hourly_state: list[str]
+    #: The wearer's age-estimated maximum, which anchors the zone bands.
+    max_heart_rate_estimated: int
+    hr_zones: list[HeartRateZoneBand]
+    workouts: list[WorkoutSessionResponse]
+
+
+class LiveActivityResponse(BaseModel):
+    """The ticking readout: the current minute, plus the day so far."""
+
+    connected: bool
+    device: Optional[WearableDeviceResponse] = None
+    is_live: bool = False
+    server_time: datetime
+    log_date: date
+    heart_rate_bpm: int = 0
+    activity_state: str = "rest"
+    activity_label: str = "No device"
+    steps_today: int = 0
+    active_calories_today: float = 0.0
+    distance_km_today: float = 0.0
+    exercise_minutes_today: int = 0
+    spo2_pct: float = 0.0
+    heart_rate_zone: str = "—"
+    goals: Optional[ActivityGoals] = None
+    # Most recent minutes of heart rate, oldest first, for the live trace.
+    recent_heart_rates: list[int] = Field(default_factory=list)
+
+
+class ActivityHistoryPoint(BaseModel):
+    date: date
+    steps: int
+    active_calories_burned: float
+    exercise_minutes: int
+    sleep_hours: float
+    resting_heart_rate: int
+    avg_heart_rate: int
+    distance_km: float
+
+
+class ActivityHistoryResponse(BaseModel):
+    period_days: int
+    avg_steps: int
+    avg_active_calories: float
+    avg_sleep_hours: float
+    total_exercise_minutes: int
+    days: list[ActivityHistoryPoint]
+
+
+class ActivityNutritionInsightResponse(BaseModel):
+    """How the day's movement changes what the user should eat."""
+
+    log_date: date
+    has_device: bool
+    base_target_calories: float
+    active_calories_burned: float
+    credited_calories: float
+    adjusted_target_calories: float
+    consumed_calories: float
+    remaining_calories: float
+    extra_protein_g: float
+    extra_water_ml: float
+    readiness_score: float
+    readiness_label: str
+    headline: str
+    tips: list[str]
+
+
+class ActivitySyncResponse(BaseModel):
+    device: WearableDeviceResponse
+    synced_days: int
+    samples_written: int
+    summary: ActivitySummaryResponse

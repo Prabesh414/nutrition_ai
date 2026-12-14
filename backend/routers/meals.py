@@ -11,6 +11,7 @@ from datetime import date, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
+from backend import activity_service
 from backend.database import MealLog, User, WaterLog, get_db
 from backend.nutrition import DEFAULT_FIBER_TARGET_G
 from backend.quick_log_parser import parse_quick_log
@@ -105,6 +106,9 @@ def delete_meal(
 @router.get("/summary", response_model=DailySummaryResponse)
 def daily_summary(
     log_date: date | None = Query(None, description="Calendar day; defaults to today"),
+    use_activity: bool = Query(
+        True, description="Count credited active energy toward the day's targets"
+    ),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -113,9 +117,23 @@ def daily_summary(
     consumed = _totals(meals)
 
     profile = current_user.profile
+    base_calories = profile.target_calories if profile else 2000.0
+    base_protein = profile.target_protein if profile else 100.0
+
+    # Activity raises the day's allowance, as MyFitnessPal, Fitbit, Lose It!
+    # and Cronometer all do. Without this the dashboard bar and the activity
+    # tab state two different targets for the same day.
+    bonus = (
+        activity_service.activity_calorie_credit(db, current_user.id, day)
+        if use_activity
+        else 0.0
+    )
+
     targets = NutrientTotals(
-        calories=profile.target_calories if profile else 2000.0,
-        protein=profile.target_protein if profile else 100.0,
+        calories=base_calories + bonus,
+        # A quarter of the credited energy is offered as protein, matching
+        # how the recommendation endpoints already split it.
+        protein=base_protein + round(bonus * 0.25 / 4.0, 1),
         carbs=profile.target_carbs if profile else 250.0,
         fat=profile.target_fat if profile else 65.0,
         fiber=DEFAULT_FIBER_TARGET_G,
@@ -135,6 +153,8 @@ def daily_summary(
         targets=targets,
         remaining=remaining,
         meals=[MealLogResponse.model_validate(meal) for meal in meals],
+        base_target_calories=round(base_calories, 1),
+        activity_bonus_calories=round(bonus, 1),
     )
 
 

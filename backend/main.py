@@ -17,7 +17,17 @@ from backend.config import (
 )
 from backend.database import SessionLocal, create_tables
 from backend.food_data import seed_food_items
-from backend.routers import auth, chat, foods, meals, profile, recommendations, water, weight
+from backend.routers import (
+    activity,
+    auth,
+    chat,
+    foods,
+    meals,
+    profile,
+    recommendations,
+    water,
+    weight,
+)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger(__name__)
@@ -68,7 +78,7 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type"],
 )
 
-for module in (auth, profile, meals, foods, recommendations, chat, water, weight):
+for module in (auth, profile, meals, foods, recommendations, chat, water, weight, activity):
     app.include_router(module.router, prefix=API_PREFIX)
 
 

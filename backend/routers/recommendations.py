@@ -4,6 +4,7 @@ from datetime import date
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
+from backend import activity_service
 from backend.database import FoodItem, MealLog, User, get_db
 from backend.ml.lstm_model import predict_next_nutrient_target
 from backend.nutrition import DEFAULT_FIBER_TARGET_G
@@ -37,6 +38,10 @@ def get_recommendations(
     log_date: date | None = Query(None, description="Calendar day; defaults to today"),
     cuisine: str | None = Query(None, description="Cuisine region filter e.g. South Asian, East Asian, Western, Global"),
     limit: int = Query(12, ge=1, le=50),
+    use_activity: bool = Query(
+        True,
+        description="Credit calories burned on the connected watch towards today's target",
+    ),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -54,6 +59,19 @@ def get_recommendations(
             "fiber": DEFAULT_FIBER_TARGET_G,
         }
         dietary_preference = profile.dietary_preference or "None"
+
+    # A connected watch raises the day's energy budget, so what is left to
+    # eat -- and therefore what gets recommended -- reflects the training the
+    # user actually did. Only part of the burn is credited; see
+    # `wearables.ACTIVITY_CREDIT_FACTOR` for why eating all of it back is the
+    # standard way a tracked deficit disappears.
+    if use_activity:
+        credit = activity_service.activity_calorie_credit(db, current_user.id, day)
+        if credit > 0:
+            daily_targets["calories"] += credit
+            # Protein carries the recovery load, so it scales with the credit
+            # at 4 kcal/g; carbohydrate and fat targets are left alone.
+            daily_targets["protein"] += round(credit * 0.25 / 4.0, 1)
 
     # Only today's meals feed the sequence model; the previous version replayed
     # the user's entire history, so a month-old breakfast still shaped advice.
@@ -142,6 +160,9 @@ def get_food_substitutions(
 @router.post("/daily-plan", response_model=MealPlanResponse)
 def get_daily_meal_plan(
     cuisine: str | None = Query(None, description="Optional cuisine preference e.g. South Asian, East Asian, Western"),
+    use_activity: bool = Query(
+        True, description="Size the plan against calories burned on the connected watch"
+    ),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -158,6 +179,12 @@ def get_daily_meal_plan(
             "fiber": DEFAULT_FIBER_TARGET_G,
         }
         dietary_preference = profile.dietary_preference or "None"
+
+    if use_activity:
+        credit = activity_service.activity_calorie_credit(db, current_user.id, date.today())
+        if credit > 0:
+            targets["calories"] += credit
+            targets["protein"] += round(credit * 0.25 / 4.0, 1)
 
     plan = generate_daily_meal_plan(
         db,

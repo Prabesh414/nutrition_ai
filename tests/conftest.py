@@ -41,12 +41,23 @@ def _database():
 @pytest.fixture(autouse=True)
 def _clean_user_tables():
     """Truncate user-owned tables between tests; the food catalogue persists."""
-    from backend.database import FoodItem, MealLog, Profile, User, WaterLog, WeightLog
+    from backend.database import (
+        ActivitySample,
+        FoodItem,
+        MealLog,
+        Profile,
+        User,
+        WaterLog,
+        WearableDevice,
+        WeightLog,
+    )
 
     yield
     db = SessionLocal()
     try:
         db.query(FoodItem).filter(FoodItem.user_id.isnot(None)).delete()
+        db.query(ActivitySample).delete()
+        db.query(WearableDevice).delete()
         db.query(WeightLog).delete()
         db.query(WaterLog).delete()
         db.query(MealLog).delete()

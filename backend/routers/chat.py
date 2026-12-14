@@ -4,6 +4,7 @@ from datetime import date, datetime
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
+from backend import activity_service
 from backend.chat import generate_reply
 from backend.database import MealLog, User, get_db
 from backend.quick_log_parser import extract_logged_meal_intent, parse_quick_log
@@ -96,10 +97,15 @@ def chat(
         "fiber": sum(m.fiber for m in meals),
     }
 
+    # The coach sees the connected watch too, so "should I eat more today?"
+    # is answered against what the user did, not only what they weigh.
+    activity = activity_service.coach_context_line(db, current_user.id, target_day)
+
     reply, source = generate_reply(
         payload.message,
         display_name=current_user.display_name,
         profile=profile,
         consumed=consumed,
+        activity=activity,
     )
     return ChatResponse(reply=reply, source=source)

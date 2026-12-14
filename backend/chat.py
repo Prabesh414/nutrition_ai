@@ -42,8 +42,13 @@ def build_user_context(
     display_name: Optional[str],
     profile: Optional[dict],
     consumed: Optional[dict],
+    activity: Optional[str] = None,
 ) -> str:
-    """Render the caller's profile and today's intake as prompt context."""
+    """Render the caller's profile, intake and activity as prompt context.
+
+    `activity` is one pre-rendered line from the connected wearable, or None
+    when no watch is paired -- the coach must answer either way.
+    """
     lines = []
     if display_name:
         lines.append(f"User: {display_name}")
@@ -73,6 +78,8 @@ def build_user_context(
                 f=round(consumed.get("fat", 0)),
             )
         )
+    if activity:
+        lines.append(activity)
     return "\n".join(lines)
 
 
@@ -91,6 +98,7 @@ def rule_based_reply(
     profile: Optional[dict],
     consumed: Optional[dict],
     display_name: Optional[str] = None,
+    activity: Optional[str] = None,
 ) -> str:
     """Deterministic fallback answers keyed on a few common intents."""
     lower = message.lower()
@@ -108,6 +116,18 @@ def rule_based_reply(
         return (
             f"Hello{name_part}! I'm your AI Nutrition Coach. How can I help you today? "
             "You can ask about your calorie budget, daily protein target, meal ideas, or how your logged foods compare against your goals."
+        )
+
+    if any(word in lower for word in ("step", "workout", "burn", "activity", "exercise", "watch", "sleep")):
+        if activity:
+            return (
+                f"{activity} Eat back only part of what you burned -- roughly two thirds -- so a "
+                "deficit you set on purpose does not quietly close, and put most of the extra "
+                "into protein and fluid rather than a larger dinner."
+            )
+        return (
+            "No smart watch is connected, so I cannot see your steps or training load. "
+            "Pair one on the Live Activity tab and your targets will follow what you actually did."
         )
 
     if "water" in lower or "hydrat" in lower:
@@ -209,10 +229,16 @@ def generate_reply(
     display_name: Optional[str] = None,
     profile: Optional[dict] = None,
     consumed: Optional[dict] = None,
+    activity: Optional[str] = None,
 ) -> tuple[str, str]:
     """Return ``(reply, source)`` where source is ``"llm"`` or ``"rules"``."""
-    context = build_user_context(display_name=display_name, profile=profile, consumed=consumed)
+    context = build_user_context(
+        display_name=display_name, profile=profile, consumed=consumed, activity=activity
+    )
     reply = _llm_reply(message, context)
     if reply:
         return reply, "llm"
-    return rule_based_reply(message, profile, consumed, display_name=display_name), "rules"
+    return (
+        rule_based_reply(message, profile, consumed, display_name=display_name, activity=activity),
+        "rules",
+    )
