@@ -74,9 +74,14 @@ export interface ApiNutrientTotals {
 export interface ApiDailySummary {
   log_date: string;
   consumed: ApiNutrientTotals;
+  /** Already includes `activity_bonus_calories`. */
   targets: ApiNutrientTotals;
   remaining: ApiNutrientTotals;
   meals: ApiMeal[];
+  /** The goal before activity was counted. */
+  base_target_calories: number;
+  /** Credited active energy, already discounted from the raw burn. */
+  activity_bonus_calories: number;
 }
 
 export interface ApiFood {
@@ -301,3 +306,162 @@ export interface ApiMealPlanResponse {
   ai_tips?: string;
 }
 
+
+/* ---------------------------------------------------------------------------
+ * Live activity tracking (wearables)
+ * ------------------------------------------------------------------------ */
+
+export type ActivityState = 'sleep' | 'rest' | 'light' | 'walk' | 'workout';
+
+export interface ApiDevicePreset {
+  key: string;
+  vendor: string;
+  model_name: string;
+  description: string;
+}
+
+export interface ApiWearableDevice {
+  id: number;
+  preset_key: string;
+  vendor: string;
+  model_name: string;
+  /** No vendor SDK is integrated: everything this app pairs is simulated. */
+  is_mock: boolean;
+  is_active: boolean;
+  battery_pct: number;
+  last_synced_at: string | null;
+  connected_at: string | null;
+}
+
+export interface ApiActivitySample {
+  minute_of_day: number;
+  recorded_at: string;
+  activity_state: ActivityState;
+  heart_rate_bpm: number;
+  steps: number;
+  calories_burned: number;
+  distance_km: number;
+  spo2_pct: number;
+}
+
+export interface ApiWorkoutSession {
+  name: string;
+  started_at: string;
+  ended_at: string;
+  duration_minutes: number;
+  calories_burned: number;
+  avg_heart_rate: number;
+  peak_heart_rate: number;
+  distance_km: number;
+  steps: number;
+}
+
+export interface ApiActivityGoals {
+  steps: number;
+  active_calories: number;
+  exercise_minutes: number;
+  sleep_hours: number;
+}
+
+export interface ApiHeartRateZone {
+  name: string;
+  min_bpm: number;
+  max_bpm: number;
+  /** Minutes spent in this zone across the day. */
+  minutes: number;
+}
+
+export interface ApiActivitySummary {
+  log_date: string;
+  device: ApiWearableDevice | null;
+  steps: number;
+  distance_km: number;
+  total_calories_burned: number;
+  active_calories_burned: number;
+  active_minutes: number;
+  exercise_minutes: number;
+  stand_hours: number;
+  avg_heart_rate: number;
+  resting_heart_rate: number;
+  max_heart_rate: number;
+  avg_spo2_pct: number;
+  sleep_hours: number;
+  sleep_quality_pct: number;
+  sample_count: number;
+  last_sample_at: string | null;
+  goals: ApiActivityGoals;
+  hourly_steps: number[];
+  hourly_heart_rate: number[];
+  hourly_distance_km: number[];
+  hourly_hr_min: number[];
+  hourly_hr_max: number[];
+  hourly_active_calories: number[];
+  /** Dominant activity state per hour, keyed as in `ApiActivitySample`. */
+  hourly_state: string[];
+  max_heart_rate_estimated: number;
+  hr_zones: ApiHeartRateZone[];
+  workouts: ApiWorkoutSession[];
+}
+
+export interface ApiLiveActivity {
+  connected: boolean;
+  device: ApiWearableDevice | null;
+  is_live: boolean;
+  server_time: string;
+  log_date: string;
+  heart_rate_bpm: number;
+  activity_state: ActivityState;
+  activity_label: string;
+  steps_today: number;
+  active_calories_today: number;
+  distance_km_today: number;
+  exercise_minutes_today: number;
+  spo2_pct: number;
+  heart_rate_zone: string;
+  goals: ApiActivityGoals | null;
+  recent_heart_rates: number[];
+}
+
+export interface ApiActivityHistoryPoint {
+  date: string;
+  steps: number;
+  active_calories_burned: number;
+  exercise_minutes: number;
+  sleep_hours: number;
+  resting_heart_rate: number;
+  avg_heart_rate: number;
+  distance_km: number;
+}
+
+export interface ApiActivityHistory {
+  period_days: number;
+  avg_steps: number;
+  avg_active_calories: number;
+  avg_sleep_hours: number;
+  total_exercise_minutes: number;
+  days: ApiActivityHistoryPoint[];
+}
+
+export interface ApiActivityInsight {
+  log_date: string;
+  has_device: boolean;
+  base_target_calories: number;
+  active_calories_burned: number;
+  credited_calories: number;
+  adjusted_target_calories: number;
+  consumed_calories: number;
+  remaining_calories: number;
+  extra_protein_g: number;
+  extra_water_ml: number;
+  readiness_score: number;
+  readiness_label: string;
+  headline: string;
+  tips: string[];
+}
+
+export interface ApiActivitySync {
+  device: ApiWearableDevice;
+  synced_days: number;
+  samples_written: number;
+  summary: ApiActivitySummary;
+}

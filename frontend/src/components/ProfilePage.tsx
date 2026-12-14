@@ -1,3 +1,4 @@
+import { Reveal } from './Reveal';
 import { useState } from 'react';
 
 import type { ApiProfile, ApiUser, ProfileInput } from '../api/types';
@@ -43,7 +44,7 @@ export function ProfilePage({
 
   return (
     <div className="profile-page">
-      <div className="dashboard-card profile-header-card">
+      <Reveal className="dashboard-card profile-header-card" index={0}>
         <div className="profile-header-top">
           <div className="profile-avatar-region">
             <div className="profile-avatar-large-wrap">
@@ -76,10 +77,10 @@ export function ProfilePage({
           <div className="mini-stat"><span>Weight:</span><strong>{profile?.weight ?? '—'} kg</strong></div>
           <div className="mini-stat"><span>Goal:</span><strong>{profile?.fitness_goal ?? 'Set a goal'}</strong></div>
         </div>
-      </div>
+      </Reveal>
 
       <div className="profile-grid">
-        <div className="dashboard-card profile-detail-card">
+        <Reveal className="dashboard-card profile-detail-card" index={1}>
           {editing ? (
             <form
               className="profile-edit-inline-form"
@@ -127,9 +128,9 @@ export function ProfilePage({
               </button>
             </>
           )}
-        </div>
+        </Reveal>
 
-        <div className="dashboard-card usage-card">
+        <Reveal className="dashboard-card usage-card" index={2}>
           <h3>How your targets are calculated</h3>
           <p className="usage-note">
             Your BMR uses the Mifflin-St Jeor equation, multiplied by an activity factor to give
@@ -148,16 +149,16 @@ export function ProfilePage({
               </strong>
             </div>
           </div>
-        </div>
+        </Reveal>
       </div>
 
-      <div className="dashboard-card profile-action-card">
+      <Reveal className="dashboard-card profile-action-card" index={3}>
         <h3>Profile Actions</h3>
         <div className="profile-actions-row">
           <button className="btn-flat-primary" onClick={onBackToDashboard}>Back to Dashboard</button>
           <button className="btn-flat-secondary" onClick={onOpenCoach}>Open AI Coach</button>
         </div>
-      </div>
+      </Reveal>
     </div>
   );
 }

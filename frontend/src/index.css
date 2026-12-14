@@ -11,8 +11,92 @@
   --rust-hover:   #9C3F29;
   --warm-white:   #FFFFFF;
 
+  /* Type scale.
+     The stylesheet had grown 38 distinct font sizes, thirteen of them
+     between 0.65 and 1rem. Thirteen near-identical sizes cannot express a
+     hierarchy -- the eye reads them all as one weight, which is what makes a
+     dense page feel clogged. These are the only sizes new work uses: a
+     ratio of roughly 1.2, so adjacent steps are visibly different. */
+  --text-2xs: 0.6875rem;  /* 11px -- labels, legends, axis ticks */
+  --text-xs:  0.75rem;    /* 12px -- captions, secondary detail */
+  --text-sm:  0.8125rem;  /* 13px -- supporting body */
+  --text-md:  0.9375rem;  /* 15px -- body */
+  --text-lg:  1.125rem;   /* 18px -- card titles */
+  --text-xl:  1.5rem;     /* 24px -- section figures */
+  --text-2xl: 2rem;       /* 32px -- page title, hero numbers */
+
+  /* Radius scale. Fourteen different corner radii were in use; three is
+     enough to distinguish a chip from a card from a pill. */
+  --radius-sm: 4px;
+  --radius-md: 10px;
+  --radius-pill: 999px;
+
+  /* Spacing scale, dense-dashboard end. Consistent rhythm is most of what
+     separates an organised page from a cluttered one. */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+
+  /* The measure every page shares. Each screen used to set its own cap --
+     the dashboard grid at 1200px, the activity and profile pages at no cap
+     at all, so they ran the full width of the viewport. Switching tabs made
+     the content jump between two different widths and the dashboard read as
+     the small one. A single token means a page cannot drift again. */
+  --content-max: 1440px;
+
+  /* Surface elevation. Three steps only -- a card is at rest, raised, or
+     lifted by the pointer. More steps stop reading as a hierarchy. */
+  --shadow-rest:  0 1px 2px rgba(45, 33, 24, 0.04);
+  --shadow-raise: 0 2px 8px rgba(45, 33, 24, 0.06), 0 1px 2px rgba(45, 33, 24, 0.04);
+  --shadow-lift:  0 10px 28px rgba(45, 33, 24, 0.10), 0 2px 6px rgba(45, 33, 24, 0.05);
+
+  /* Focus ring. Drawn in the accent against cream and white, both of which
+     clear 3:1 against it, and never removed -- only restyled. */
+  --focus-ring:   0 0 0 3px rgba(184, 80, 54, 0.35);
+
   --font-display: 'DM Serif Display', Georgia, serif;
   --font-body:    'DM Sans', system-ui, sans-serif;
+
+  /* ---------------------------------------------------------------------
+     Motion tokens
+     ---------------------------------------------------------------------
+     One rhythm for the whole app. Every transition and keyframe below
+     pulls from these four durations and three curves; nothing hardcodes a
+     millisecond value, so the feel can be retuned in one place.
+
+     Durations are scaled by distance and complexity, not fixed by rule:
+     a colour swap is instant-feeling, a card entering from 24px away needs
+     longer to read as movement rather than a jump.
+
+     Exits run at ~65% of their entrance. Leaving should feel like the UI
+     getting out of the way, not a second performance. */
+  --dur-instant: 120ms;   /* colour / opacity swaps on press */
+  --dur-fast:    200ms;   /* hover, focus, small state changes */
+  --dur-base:    320ms;   /* view crossfades, expanding panels */
+  --dur-slow:    520ms;   /* scroll reveals travelling 24px */
+  --dur-exit:    210ms;   /* ~65% of --dur-base */
+
+  /* Deceleration for anything arriving: fast at first, settling at the end.
+     This is the CSS equivalent of GSAP's power2.out. */
+  --ease-out:    cubic-bezier(0.22, 0.61, 0.36, 1);
+  /* Acceleration for anything leaving the screen. */
+  --ease-in:     cubic-bezier(0.55, 0.06, 0.68, 0.19);
+  /* A restrained overshoot for press release and toggles. Kept mild: a
+     nutrition dashboard is not a toy, and a visible bounce on every button
+     gets tiring by the tenth meal logged. */
+  --ease-spring: cubic-bezier(0.34, 1.26, 0.64, 1);
+
+  /* How far a revealing element travels. Small enough to read as a fade
+     with direction rather than a slide. */
+  --reveal-shift: 24px;
+  --reveal-shift-sm: 14px;
+
+  /* Stagger step between siblings in a revealing group. */
+  --stagger-step: 60ms;
 }
 
 * {
@@ -32,4 +116,113 @@ body {
 #root {
   width: 100vw;
   min-height: 100vh;
+}
+
+/* ===========================================================================
+   Scroll reveal
+   ===========================================================================
+   Elements are revealed by `useScrollReveal`, which adds `data-revealed` when
+   the element crosses into the viewport.
+
+   The hidden state is gated on `.js-motion` on <html>, which the hook sets at
+   module load. Without JavaScript -- or if IntersectionObserver is missing, or
+   the hook throws -- that class never appears and every element renders at its
+   final state. Content is never hidden by a mechanism that might not run.
+
+   Only transform and opacity are animated, so a reveal cannot reflow the page
+   or contribute to layout shift. */
+
+.js-motion [data-reveal]:not([data-revealed]) {
+  opacity: 0;
+  transform: translate3d(0, var(--reveal-shift), 0);
+}
+
+.js-motion [data-reveal='sm']:not([data-revealed]) {
+  transform: translate3d(0, var(--reveal-shift-sm), 0);
+}
+
+/* Scaling in from the trigger's own footprint, for modals and panels. */
+.js-motion [data-reveal='scale']:not([data-revealed]) {
+  transform: scale(0.97);
+}
+
+.js-motion [data-reveal] {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  transition:
+    opacity var(--dur-slow) var(--ease-out),
+    transform var(--dur-slow) var(--ease-out);
+  /* The delay is the stagger; it is set per element by the hook. */
+  transition-delay: var(--reveal-delay, 0ms);
+}
+
+/* `will-change` is set only while an element is waiting to animate. Leaving it
+   on permanently promotes every card to its own compositor layer and costs
+   more memory than the animation saves. */
+.js-motion [data-reveal]:not([data-revealed]) {
+  will-change: opacity, transform;
+}
+
+/* ===========================================================================
+   View transitions
+   ===========================================================================
+   Switching dashboard tabs replaces content inside one container, so the two
+   views crossfade and rise rather than sliding past each other. */
+
+@keyframes view-enter {
+  from { opacity: 0; transform: translate3d(0, 10px, 0); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+.view-transition {
+  animation: view-enter var(--dur-base) var(--ease-out) both;
+}
+
+/* ===========================================================================
+   Reduced motion
+   ===========================================================================
+   A user who has asked their system for less motion gets the final state
+   immediately -- not a slower animation. Everything stays fully legible and
+   every control stays operable; only the movement is dropped.
+
+   `animation-duration: 0.01ms` rather than `none` so that animations which
+   fire a completion event still fire it, and anything depending on that event
+   is not left waiting forever. */
+@media (prefers-reduced-motion: reduce) {
+  .js-motion [data-reveal],
+  .js-motion [data-reveal]:not([data-revealed]) {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+    will-change: auto !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* A keyboard user must always be able to see what is focused. The ring is
+   restyled to match the palette, never removed. `:focus-visible` keeps it off
+   mouse clicks, where it reads as noise. */
+:focus-visible {
+  outline: 2px solid var(--rust);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+button,
+[role='button'],
+a {
+  /* Removes the 300ms tap delay without disabling pinch-zoom. */
+  touch-action: manipulation;
+}
+
+html {
+  scroll-behavior: smooth;
 }

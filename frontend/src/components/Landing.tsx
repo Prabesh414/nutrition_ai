@@ -1,3 +1,4 @@
+import { Reveal } from './Reveal';
 import { useEffect, useState } from 'react';
 
 import type { ApiFood } from '../api/types';
@@ -65,28 +66,36 @@ function Hero({
           />
         ))}
         <main className="content-overlay">
-          <span className="title-badge">Personalized Health Platform</span>
-          <h1 className="main-title">
-            Smart nutrition management,<br />tailored for you.
-          </h1>
-          <p className="main-description">
-            Calculate your BMI and BMR, discover personalized food recommendations, track your
-            meals, and monitor your nutrition progress — all in one place.
-          </p>
-          <div className="cta-group">
+          {/* The hero is already on screen, so these reveal on mount rather
+              than on scroll, staggered badge → headline → copy → actions. */}
+          <Reveal index={0}>
+            <span className="title-badge">Personalized Health Platform</span>
+          </Reveal>
+          <Reveal index={1}>
+            <h1 className="main-title">
+              Smart nutrition management,<br />tailored for you.
+            </h1>
+          </Reveal>
+          <Reveal index={2}>
+            <p className="main-description">
+              Calculate your BMI and BMR, discover personalized food recommendations, track your
+              meals, and monitor your nutrition progress — all in one place.
+            </p>
+          </Reveal>
+          <Reveal index={3} className="cta-group">
             <button className="btn-flat-primary" onClick={onGetStarted}>
               {isAuthenticated ? 'Go to Dashboard' : 'Get Started'}
             </button>
             <button className="btn-flat-secondary" onClick={() => onSelectSection('search')}>
               Search Foods
             </button>
-          </div>
+          </Reveal>
         </main>
         <div style={{ height: '80px' }} />
       </div>
 
       <section className="nutrition-pulse-section" aria-labelledby="nutrition-pulse-title">
-        <div className="pulse-copy">
+        <Reveal className="pulse-copy" index={0}>
           <span className="features-subtitle">A little inspiration</span>
           <h2 className="features-title" id="nutrition-pulse-title">Find something worth trying.</h2>
           <p className="search-description">
@@ -107,8 +116,8 @@ function Hero({
               </button>
             ))}
           </div>
-        </div>
-        <div className="pulse-panel discovery-panel">
+        </Reveal>
+        <Reveal className="pulse-panel discovery-panel" index={1}>
           <div className="discovery-content" key={`${discovery.title}-${insightIndex}`}>
             <div className="pulse-panel-header">
               <span>{discovery.label}</span>
@@ -121,7 +130,7 @@ function Hero({
               <strong>{insight.detail}</strong>
             </div>
           </div>
-        </div>
+        </Reveal>
       </section>
     </>
   );
@@ -408,26 +417,28 @@ function Features({
 
   return (
     <section className="features-section">
-      <div className="features-header">
+      <Reveal className="features-header">
         <span className="features-subtitle">Platform Capabilities</span>
         <h2 className="features-title">Everything you need for sustainable nutrition</h2>
         <p className="search-description">
           Built with proven nutritional principles to support your health and wellness journey.
         </p>
-      </div>
+      </Reveal>
 
       <div className="cards-grid">
-        {cards.map((card) => (
-          <div className="feature-card" key={card.heading}>
+        {/* Staggered by position, so the grid resolves left-to-right rather
+            than every tile landing at once. */}
+        {cards.map((card, index) => (
+          <Reveal className="feature-card" key={card.heading} index={index} variant="sm">
             <span className="feature-card-pill">{card.badge}</span>
             <h3 className="card-heading">{card.heading}</h3>
             <p className="card-desc">{card.description}</p>
-          </div>
+          </Reveal>
         ))}
       </div>
 
       {!isAuthenticated && (
-        <div className="features-cta-banner">
+        <Reveal className="features-cta-banner">
           <div className="cta-banner-content">
             <h3>Ready to take control of your daily nutrition?</h3>
             <p>Join thousands optimizing their energy, fitness, and vitality with personalized meal intelligence.</p>
@@ -440,7 +451,7 @@ function Features({
               Explore Food Database
             </button>
           </div>
-        </div>
+        </Reveal>
       )}
     </section>
   );

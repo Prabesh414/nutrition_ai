@@ -11,6 +11,8 @@ const SUMMARY: ApiDailySummary = {
   targets: { calories: 2000, protein: 100, carbs: 250, fat: 65, fiber: 25 },
   remaining: { calories: 1680, protein: 89, carbs: 196, fat: 59, fiber: 17 },
   meals: [],
+  base_target_calories: 2000,
+  activity_bonus_calories: 0,
 };
 
 function recsWith(name: string): ApiRecommendationsResponse {

@@ -1,3 +1,4 @@
+import { Reveal } from './Reveal';
 import { useEffect, useRef, useState } from 'react';
 
 import type { Coach as CoachState } from '../hooks/useCoach';
@@ -146,7 +147,7 @@ export function CoachPanel({ coach }: { coach: CoachState }) {
 
   return (
     <div className="coach-tab-container">
-      <div className="dashboard-card chatbot-card">
+      <Reveal className="dashboard-card chatbot-card" variant="sm">
         <div className="card-header-with-badge">
           <h3>AI Nutrition Assistant</h3>
           <span className="coach-mode-badge">Active Assistant</span>
@@ -161,7 +162,7 @@ export function CoachPanel({ coach }: { coach: CoachState }) {
           inputClassName="chat-input"
           buttonClassName="btn-flat-primary chat-send-btn"
         />
-      </div>
+      </Reveal>
     </div>
   );
 }

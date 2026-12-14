@@ -16,8 +16,10 @@ import { AnalyticsBar } from './AnalyticsBar';
 import { CustomFoodModal } from './CustomFoodModal';
 import { DateNavigator } from './DateNavigator';
 import { HydrationCard } from './HydrationCard';
+import { LiveActivityCard } from './LiveActivityCard';
 import { MealPlanModal } from './MealPlanModal';
 import { QuickLogAIModal } from './QuickLogAIModal';
+import { Reveal } from './Reveal';
 import { SubstitutionModal } from './SubstitutionModal';
 import { WeeklyTrendsChart } from './WeeklyTrendsChart';
 import { WeightProgressCard } from './WeightProgressCard';
@@ -39,6 +41,7 @@ interface DashboardProps {
   onLogMeal: (food: ApiFood, quantity: number, mealType: MealType) => Promise<void>;
   onBatchLog?: (meals: MealInput[]) => Promise<void>;
   onRemoveMeal: (mealId: number) => Promise<void>;
+  onOpenActivity: () => void;
 }
 
 function percent(value: number, target: number): number {
@@ -728,6 +731,7 @@ export function Dashboard({
   onLogMeal,
   onBatchLog,
   onRemoveMeal,
+  onOpenActivity,
 }: DashboardProps) {
   const [showTrends, setShowTrends] = useState(false);
   const [activeSwapFood, setActiveSwapFood] = useState<ApiFood | null>(null);
@@ -740,6 +744,11 @@ export function Dashboard({
   const meals = summary?.meals ?? [];
 
   const calDiff = targets.calories - consumed.calories;
+  // Activity raises the day's allowance, as the mainstream trackers do. The
+  // adjustment is shown rather than folded in silently: a goal that moves
+  // without saying why reads as a bug.
+  const baseTarget = summary?.base_target_calories ?? targets.calories;
+  const activityBonus = summary?.activity_bonus_calories ?? 0;
 
   const handleBatchLogInternal = async (mealsToLog: MealInput[]) => {
     if (onBatchLog) {
@@ -781,12 +790,16 @@ export function Dashboard({
       />
 
       {/* Analytics, Streak & Export Bar */}
-      <AnalyticsBar onRefreshTrigger={meals.length} />
+      <Reveal variant="sm">
+        <AnalyticsBar onRefreshTrigger={meals.length} />
+      </Reveal>
 
       <div className="dashboard-grid">
         <div className="dashboard-left">
+          {/* Each card carries its own index, so the column resolves top to
+              bottom instead of the whole grid appearing in one frame. */}
           {/* Health Profile Card */}
-          <div className="dashboard-card profile-metrics-card">
+          <Reveal className="dashboard-card profile-metrics-card" index={0}>
             <h3>Your Health Profile</h3>
             <div className="profile-stats">
               <div className="stat-box">
@@ -813,10 +826,10 @@ export function Dashboard({
                 <strong>Activity Level:</strong> {profile?.activity_level ?? 'Not set'}
               </p>
             </div>
-          </div>
+          </Reveal>
 
           {/* Daily Consumption Progress Card */}
-          <div className="dashboard-card progress-card">
+          <Reveal className="dashboard-card progress-card" index={1}>
             <div className="card-header-with-badge">
               <h3>{isToday ? "Today's" : `${selectedDate}`} Progress</h3>
               <span className={`status-pill ${calDiff >= 0 ? 'status-ok' : 'status-over'}`}>
@@ -840,7 +853,23 @@ export function Dashboard({
                   className="progress-bar-fill cal-fill"
                   style={{ width: `${percent(consumed.calories, targets.calories)}%` }}
                 />
+                {/* Where the goal would have sat without today's movement, so
+                    the raised target is visibly anchored to the base one. */}
+                {activityBonus > 0 && (
+                  <span
+                    className="progress-base-marker"
+                    style={{ left: `${percent(baseTarget, targets.calories)}%` }}
+                    aria-hidden="true"
+                  />
+                )}
               </div>
+              {activityBonus > 0 && (
+                <p className="metric-adjustment">
+                  {round(baseTarget)} base
+                  <span className="metric-adjustment-plus"> + {round(activityBonus)} earned</span>
+                  {' '}from today&rsquo;s activity
+                </p>
+              )}
             </div>
 
             <div className="macros-progress-grid macros-4col">
@@ -879,24 +908,39 @@ export function Dashboard({
                 {showTrends ? 'Hide 7-Day Analytics ▲' : 'Show 7-Day Nutrition Analytics ▼'}
               </button>
             </div>
-          </div>
+          </Reveal>
 
-          {/* Expandable 7-Day Trends Chart */}
-          {showTrends && <WeeklyTrendsChart history={history} loading={loadingHistory} />}
+          {/* Expandable 7-Day Trends Chart. Keyed so expanding it replays the
+              entrance rather than snapping the chart into place. */}
+          {showTrends && (
+            <Reveal key="trends" variant="sm">
+              <WeeklyTrendsChart history={history} loading={loadingHistory} />
+            </Reveal>
+          )}
+
+          {/* Live smart-watch activity */}
+          <Reveal index={2}>
+            <LiveActivityCard onOpenActivity={onOpenActivity} />
+          </Reveal>
 
           {/* Daily Hydration Card */}
-          <HydrationCard selectedDate={selectedDate} isToday={isToday} />
+          <Reveal index={3}>
+            <HydrationCard selectedDate={selectedDate} isToday={isToday} />
+          </Reveal>
 
           {/* Weight Progress Tracker */}
-          <WeightProgressCard
-            selectedDate={selectedDate}
-            currentWeight={profile ? profile.weight : null}
-          />
+          <Reveal index={4}>
+            <WeightProgressCard
+              selectedDate={selectedDate}
+              currentWeight={profile ? profile.weight : null}
+            />
+          </Reveal>
         </div>
 
         <div className="dashboard-right">
           {/* Recommendations Card */}
-          <RecommendationsCard
+          <Reveal index={0}>
+            <RecommendationsCard
             profile={profile}
             recommendations={recommendations}
             loadingRecommendations={loadingRecommendations}
@@ -904,21 +948,24 @@ export function Dashboard({
             onLogMeal={onLogMeal}
             onOpenMealPlan={() => setShowMealPlanModal(true)}
             onOpenSwap={(f) => setActiveSwapFood(f)}
-            isLimitReached={targets.calories > 0 && consumed.calories >= targets.calories}
-          />
+              isLimitReached={targets.calories > 0 && consumed.calories >= targets.calories}
+            />
+          </Reveal>
 
           {/* Log Meal Card */}
-          <LogMealCard
+          <Reveal index={1}>
+            <LogMealCard
             onLogMeal={onLogMeal}
             selectedDate={selectedDate}
             isToday={isToday}
             onOpenQuickLog={() => setShowQuickLogModal(true)}
-            onOpenCustomFood={() => setShowCustomFoodModal(true)}
-            onOpenSwap={(f) => setActiveSwapFood(f)}
-          />
+              onOpenCustomFood={() => setShowCustomFoodModal(true)}
+              onOpenSwap={(f) => setActiveSwapFood(f)}
+            />
+          </Reveal>
 
           {/* Meal Log List */}
-          <div className="dashboard-card meal-history-card">
+          <Reveal className="dashboard-card meal-history-card" index={2}>
             <div className="card-header-with-badge">
               <h3>{isToday ? "Today's" : `${selectedDate}`} Meal Log</h3>
               <span className="meal-count-badge">{meals.length} meal(s)</span>
@@ -962,7 +1009,7 @@ export function Dashboard({
                 track a meal.
               </p>
             )}
-          </div>
+          </Reveal>
         </div>
       </div>
 

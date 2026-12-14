@@ -2,7 +2,7 @@ import type { ApiUser } from '../api/types';
 import { displayName } from '../hooks/useSession';
 
 export type LandingSection = 'home' | 'search' | 'features';
-export type DashboardTab = 'overview' | 'coach';
+export type DashboardTab = 'overview' | 'activity' | 'coach';
 export type ProfileView = 'dashboard' | 'profile';
 
 interface NavbarProps {
@@ -72,6 +72,13 @@ export function Navbar({
               onClick={() => onSelectDashboardTab('overview')}
             >
               Dashboard
+            </button>
+            <button
+              type="button"
+              className={`nav-link ${!showLanding && activeDashboardTab === 'activity' ? 'active' : ''}`}
+              onClick={() => onSelectDashboardTab('activity')}
+            >
+              Live Activity
             </button>
             <button
               type="button"

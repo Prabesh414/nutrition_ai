@@ -12,6 +12,7 @@ import maleAvatar from './assets/png/male.png';
 import womanAvatar from './assets/png/woman.png';
 import { api } from './api/client';
 import type { ApiFood, MealType, ProfileInput } from './api/types';
+import { ActivityPage } from './components/ActivityPage';
 import { AuthModals } from './components/AuthModals';
 import type { ModalKind, SignupDraft } from './components/AuthModals';
 import { CoachPanel, FloatingCoach } from './components/Coach';
@@ -211,6 +212,7 @@ function App() {
 
       {showLandingPages ? (
         <Landing
+          key={activeSection}
           section={activeSection}
           isAuthenticated={Boolean(user)}
           onGetStarted={() => {
@@ -232,7 +234,14 @@ function App() {
           searchError={searchError}
         />
       ) : (
-        <div className="dashboard-container">
+        <div
+          className="dashboard-container view-transition"
+          // Keying on the active view remounts the subtree, which replays the
+          // entrance animation. Without a key React reuses the DOM node and
+          // the new view simply appears, losing the sense that one screen
+          // replaced another.
+          key={activeProfileView === 'profile' ? 'profile' : activeDashboardTab}
+        >
           {activeProfileView === 'profile' ? (
             <ProfilePage
               user={user}
@@ -267,6 +276,15 @@ function App() {
               onLogMeal={handleLogMeal}
               onBatchLog={handleBatchLog}
               onRemoveMeal={handleRemoveMeal}
+              onOpenActivity={() => setActiveDashboardTab('activity')}
+            />
+          ) : activeDashboardTab === 'activity' ? (
+            <ActivityPage
+              selectedDate={dailyLog.selectedDate}
+              isToday={dailyLog.isToday}
+              // Pairing or unpairing moves the calorie target, so the
+              // dashboard must re-read rather than show a stale budget.
+              onActivityChanged={() => void dailyLog.refresh()}
             />
           ) : (
             <CoachPanel coach={coach} />

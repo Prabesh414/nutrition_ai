@@ -6,11 +6,18 @@
  * server trusted whatever arrived.
  */
 import type {
+  ApiActivityHistory,
+  ApiActivityInsight,
+  ApiActivitySample,
+  ApiActivitySummary,
+  ApiActivitySync,
   ApiAnalyticsSummary,
   ApiAuthResponse,
   ApiChatResponse,
   ApiDailySummary,
+  ApiDevicePreset,
   ApiFood,
+  ApiLiveActivity,
   ApiHistoryResponse,
   ApiMeal,
   ApiMealPlanResponse,
@@ -20,6 +27,7 @@ import type {
   ApiSubstitutionResponse,
   ApiUser,
   ApiWaterLog,
+  ApiWearableDevice,
   ApiWaterSummary,
   ApiWeightHistory,
   ApiWeightLog,
@@ -305,6 +313,64 @@ export const api = {
     if (cuisine && cuisine !== 'All') params.set('cuisine', cuisine);
     const q = params.toString() ? `?${params.toString()}` : '';
     return request<ApiMealPlanResponse>(`/recommendations/daily-plan${q}`);
+  },
+
+  /* --- Live activity tracking (smart watch) ---------------------------- */
+
+  availableDevices(): Promise<ApiDevicePreset[]> {
+    return request<ApiDevicePreset[]>('/activity/devices/available');
+  },
+
+  connectedDevices(): Promise<ApiWearableDevice[]> {
+    return request<ApiWearableDevice[]>('/activity/devices');
+  },
+
+  connectDevice(presetKey: string, backfillDays: number = 7): Promise<ApiActivitySync> {
+    return request<ApiActivitySync>('/activity/devices', {
+      method: 'POST',
+      body: { preset_key: presetKey, backfill_days: backfillDays },
+    });
+  },
+
+  disconnectDevice(deviceId: number): Promise<void> {
+    return request<void>(`/activity/devices/${deviceId}`, { method: 'DELETE' });
+  },
+
+  syncActivity(days: number = 1): Promise<ApiActivitySync> {
+    return request<ApiActivitySync>(`/activity/sync?days=${days}`, { method: 'POST' });
+  },
+
+  /** Polled on a short interval by the live view; carries its own abort signal. */
+  liveActivity(signal?: AbortSignal): Promise<ApiLiveActivity> {
+    return request<ApiLiveActivity>('/activity/live', { signal });
+  },
+
+  activitySummary(logDate?: string, signal?: AbortSignal): Promise<ApiActivitySummary> {
+    return request<ApiActivitySummary>(
+      `/activity/summary${logDate ? `?log_date=${logDate}` : ''}`,
+      { signal },
+    );
+  },
+
+  activitySamples(
+    logDate?: string,
+    resolutionMinutes: number = 5,
+    signal?: AbortSignal,
+  ): Promise<ApiActivitySample[]> {
+    const params = new URLSearchParams({ resolution_minutes: String(resolutionMinutes) });
+    if (logDate) params.set('log_date', logDate);
+    return request<ApiActivitySample[]>(`/activity/samples?${params.toString()}`, { signal });
+  },
+
+  activityHistory(days: number = 7, signal?: AbortSignal): Promise<ApiActivityHistory> {
+    return request<ApiActivityHistory>(`/activity/history?days=${days}`, { signal });
+  },
+
+  activityInsights(logDate?: string, signal?: AbortSignal): Promise<ApiActivityInsight> {
+    return request<ApiActivityInsight>(
+      `/activity/insights${logDate ? `?log_date=${logDate}` : ''}`,
+      { signal },
+    );
   },
 
   chat(message: string, logDate?: string): Promise<ApiChatResponse> {
