@@ -4,9 +4,83 @@ This document tracks changes, documentation additions, and configuration updates
 
 ---
 
+## Live activity tracker — day charts, interaction and mobile layout
+
+### Added
+- **Movement around the clock** — steps per hour as a 24-wedge radial dial.
+  A day is cyclical, so 23:00 is adjacent to 00:00; a left-to-right bar chart
+  is the one shape that cannot show that. Wedge length encodes steps, colour
+  encodes the hour's dominant activity state.
+- **Heart rate through the day** — gradient area over named heart-rate zone
+  bands, with a dashed resting-rate reference line, a directly labelled peak,
+  an activity-state ribbon, and pointer/touch scrubbing.
+- Per-hour aggregates on the activity summary: `hourly_distance_km`,
+  `hourly_active_calories` and `hourly_state`, so the dial can report an
+  hour's real figures instead of estimating them client-side.
+- `hr_zones` and `max_heart_rate_estimated` on the activity summary. Zone
+  thresholds now have one definition, server-side.
+- `useMediaQuery` hook, for layout changes CSS cannot express.
+- `ChartDataTable`: the figures behind a chart, as real markup.
+- 12 chart tests, covering keyboard navigation, the table fallback and the
+  phone rendering.
+
+### Fixed
+- `WearerProfile.max_hr` only derived from age inside `from_profile()`; the
+  plain constructor left a hardcoded 192, so `WearerProfile(age=55)` built a
+  55-year-old carrying a 22-year-old's maximum and every heart-rate zone
+  computed from it was wrong. It now derives in `__post_init__`. The
+  production path always used `from_profile`, so no user-facing value was
+  affected.
+- The heart-rate zone named *Resting* and the activity state named *Resting*
+  rendered as adjacent chips. The zone chip now reads "Resting zone".
+- Ten grids were pinned to a fixed 3, 4, 5 or 6 equal columns and never
+  collapsed; a six-column banner gave each column about 45px on a 375px
+  phone. They now size on available width and need no breakpoint.
+- Page content width is one shared `--content-max` token. The dashboard grid
+  capped itself at 1200px while the date navigator and analytics bar above it
+  ran full width, and the activity and profile pages had no cap at all.
+- Removed a dead duplicate `.coach-tab-container` width rule.
+
+### Changed
+- Cards no longer respond to hover. A card is a container, not a control:
+  lighting every one of them up implies the whole surface is clickable and
+  leaves nothing to mark the parts that are. Hover feedback now belongs to
+  buttons, chips, links and chart controls.
+- Breakpoints consolidated from eight ad-hoc widths to two: 720px and 560px.
+
+---
+
 ## [Unreleased]
 
 ### Added
+- **Live activity tracking from a smart watch**: a new `Live Activity` tab and
+  a dashboard card streaming minute-level heart rate, movement, training load,
+  blood oxygen and sleep from a paired wearable.
+  - New tables `wearable_devices` and `activity_samples` (migration
+    `d5a7c2b8e104`); one row per device-minute, unique on
+    `(device_id, log_date, minute_of_day)` so a re-sync tops a day up rather
+    than duplicating it.
+  - New endpoints under `/api/v1/activity`: `devices/available`, `devices`
+    (list/pair/unpair), `sync`, `live`, `summary`, `samples`, `history` and
+    `insights`.
+  - `backend/wearables.py` holds the simulation and the formulae and knows
+    nothing about the database; `backend/activity_service.py` owns persistence
+    and sync. Swapping the mock for a vendor SDK is one call inside
+    `sync_day`.
+  - **The data is simulated.** No wearable SDK is integrated, so every paired
+    device is generated — deterministically per wearer, device and day, and
+    shaped by a schedule of sleep/rest/light/walking/workout states against the
+    user's own body measurements. `is_mock` is carried through the API and
+    rendered as a `MOCK` badge; nothing is presented as a measurement.
+- **Activity-aware nutrition targets**: part of the day's active energy is
+  credited back to the calorie target, and the protein and hydration asks
+  scale with it. Active calories below 150 kcal earn nothing (ordinary
+  movement is already in the profile's activity multiplier) and the surplus is
+  credited at 65%, because a wrist device over-reports expenditure and eating
+  all of it back is the standard way a tracked deficit quietly closes.
+  `GET /recommendations` and `POST /recommendations/daily-plan` take a new
+  `use_activity` flag (default on), and the coach's context now carries one
+  line of activity for the day.
 - **Multi-day date navigation**: Dashboard date picker and previous/next day navigation allowing users to browse past meal logs, inspect daily summaries, and backfill meals for specific dates.
 - **7-day nutrition analytics endpoint**: `GET /api/v1/meals/history` aggregating calories, targets, macros, and meal counts over customizable multi-day windows.
 - **Interactive SVG 7-day trends chart**: Dependency-free SVG chart on the dashboard displaying daily calories vs target guidelines with hover tooltips and adherence metrics.

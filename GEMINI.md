@@ -48,6 +48,8 @@ backend/
 ├── nutrition.py       BMI / BMR / TDEE / macro targets
 ├── food_data.py       dataset loading, dietary classifier, seeding
 ├── recommendation.py  KNN retrieval and re-ranking
+├── wearables.py       wearable simulation, activity roll-ups, nutrition impact
+├── activity_service.py  activity persistence and sync orchestration
 ├── ml/                sequence model
 └── routers/           one module per resource
 
@@ -95,15 +97,21 @@ reintroduces a specific bug.
    failover chain rather than walking it -- that is our bug, and retrying it
    on every credential just repeats it.
 
-7. **Every behavioural change ships with a test.** See below.
+7. **Simulated data is labelled as simulated.** No wearable SDK is
+   integrated, so `backend/wearables.py` generates the activity stream.
+   `wearable_devices.is_mock` is carried through the API and rendered as a
+   `MOCK` badge. Never present generated telemetry as a measurement, and never
+   drop the label to make a screenshot look better.
+
+8. **Every behavioural change ships with a test.** See below.
 
 ---
 
 ## Testing
 
 ```bash
-pytest                      # backend, 136 tests
-cd frontend && npm test     # frontend, 18 tests
+pytest                      # backend, 235 tests
+cd frontend && npm test     # frontend, 42 tests
 ```
 
 `tests/conftest.py` points `DATABASE_URL` at a temporary SQLite file **before**

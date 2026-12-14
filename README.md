@@ -63,8 +63,8 @@ python -c "import secrets; print(secrets.token_urlsafe(48))"
 ### Tests
 
 ```bash
-pytest                      # 136 backend tests
-cd frontend && npm test     # 18 frontend tests
+pytest                      # 235 backend tests
+cd frontend && npm test     # 42 frontend tests
 ```
 
 The backend suite builds its own temporary SQLite database and never touches a
@@ -105,6 +105,7 @@ those targets today.
 - BMI and BMR calculation from standard formulae
 - Integration of a public food and nutrition dataset
 - A machine-learning food recommendation component
+- Live activity tracking from a wearable, feeding the personalised plan
 - Meal tracking with a daily progress dashboard
 - A nutrition chatbot grounded in the user's own data
 
@@ -130,6 +131,15 @@ search then retrieves matching foods and re-ranks them by nutrient quality.
 **Meal tracking** — meals are recorded against a calendar day, with a dashboard
 showing consumed, target and remaining calories and macronutrients.
 
+**Live activity tracking** — a paired smart watch streams minute-level heart
+rate, movement, training load and sleep into the dashboard, and those numbers
+feed the plan: part of the day's active energy is credited back to the calorie
+target, the protein and hydration asks scale with it, and the coach answers
+against the day the user actually had. **No wearable SDK is integrated yet**,
+so every device is a simulation produced by `backend/wearables.py` and is
+labelled `MOCK` everywhere it appears. See
+[docs/activity_tracking.md](docs/activity_tracking.md).
+
 **AI nutrition coach** — answers questions using the user's own profile and
 intake. Backed by Gemini, called through a failover chain of API keys and
 models so a quota limit on one credential does not take the feature down, and
@@ -152,7 +162,7 @@ professional.
 
 ```
 backend/     FastAPI app: routers/, config, security, schemas, nutrition,
-             food_data, recommendation, ml/
+             food_data, recommendation, wearables, activity_service, ml/
 frontend/    React app: api/, hooks/, components/, lib/
 alembic/     Database migrations
 ml_experiments/  Neural-network coursework experiments (see docs/neural_network_report.md, docs/rnn_report.md)
@@ -190,6 +200,7 @@ Exploratory analysis is in [`Prabesh_eda.ipynb`](Prabesh_eda.ipynb).
 | [Database schema](docs/database_schema.md) | Tables, relationships, migrations |
 | [API reference](docs/api_endpoints.md) | Every endpoint, with payloads |
 | [ML engine](docs/ml_model.md) | Formulae, the LSTM, and the recommender |
+| [Activity tracking](docs/activity_tracking.md) | The wearable feed, the simulation, and how activity changes the plan |
 | [LLM provider](docs/llm_provider.md) | Gemini failover across keys and models |
 | [Neural network report](docs/neural_network_report.md) | Coursework: MLP dietary classifier, hyperparameter study, confusion matrix |
 | [RNN report](docs/rnn_report.md) | Coursework: SimpleRNN/LSTM/GRU on food names, vanishing gradients, keyword generalisation test |

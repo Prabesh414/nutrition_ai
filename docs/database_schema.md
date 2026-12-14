@@ -16,8 +16,14 @@ alembic revision --autogenerate -m "describe the change"
 |---|---|
 | `8db187d5ede7` | Baseline. Creates all four tables from nothing. |
 | `9c2f4a1b7e30` | Upgrades a legacy pre-JWT database in place. |
+| `a4d9c3e1b2f0` | Adds `water_logs`. |
+| `b7e2d1a9c405` | Adds `weight_logs`. |
+| `c3f8a1e7d912` | Adds `food_items.user_id` for user-created foods. |
+| `d5a7c2b8e104` | Adds `wearable_devices` and `activity_samples`. |
 
-A **fresh** database runs both in order; the second is a no-op.
+A **fresh** database runs them all in order; each one after the baseline
+inspects the live schema first and is a no-op where its change is already
+present.
 
 A database created **before 2026-09-16** already has the four tables but lacks
 `meal_logs.log_date`, `meal_logs.fiber` and `profiles.updated_at`. Running the
@@ -44,6 +50,8 @@ erDiagram
     USERS ||--o| PROFILES : "has one"
     USERS ||--o{ MEAL_LOGS : "records"
     USERS ||--o{ WATER_LOGS : "tracks"
+    USERS ||--o{ WEARABLE_DEVICES : "pairs"
+    WEARABLE_DEVICES ||--o{ ACTIVITY_SAMPLES : "streams"
     FOOD_ITEMS ||..o{ MEAL_LOGS : "copied into"
 
     USERS {
@@ -98,6 +106,34 @@ erDiagram
         float amount_ml
         date log_date
         timestamptz logged_at
+    }
+
+    WEARABLE_DEVICES {
+        int id PK
+        int user_id FK
+        string preset_key
+        string vendor
+        string model_name
+        bool is_mock
+        bool is_active
+        int battery_pct
+        timestamptz last_synced_at
+        timestamptz connected_at
+    }
+
+    ACTIVITY_SAMPLES {
+        int id PK
+        int user_id FK
+        int device_id FK
+        date log_date
+        int minute_of_day
+        timestamp recorded_at
+        string activity_state
+        int heart_rate_bpm
+        int steps
+        float calories_burned
+        float distance_km
+        float spo2_pct
     }
 
     FOOD_ITEMS {
@@ -194,11 +230,75 @@ preference filters every recommendation query.
 > state a consistent portion basis, so the nutrition figures are stored exactly
 > as published and are not rescaled to this label.
 
+### `wearable_devices`
+
+One row per watch or band a user has paired. At most one row per user has
+`is_active = true`: two live devices streaming into the same day would
+double-count every step, and nothing reconciles them.
+
+| Column | Type | Constraints |
+|---|---|---|
+| `id` | `SERIAL` | primary key |
+| `user_id` | `INTEGER` | FK → `users.id`, `ON DELETE CASCADE`, indexed |
+| `preset_key` | `VARCHAR(64)` | not null; selects the simulation profile |
+| `vendor` | `VARCHAR(64)` | not null |
+| `model_name` | `VARCHAR(96)` | not null |
+| `is_mock` | `BOOLEAN` | not null, default `true` |
+| `is_active` | `BOOLEAN` | not null, default `true`, indexed |
+| `battery_pct` | `INTEGER` | nullable |
+| `last_synced_at` | `TIMESTAMPTZ` | nullable |
+| `connected_at` | `TIMESTAMPTZ` | default `now()` |
+
+> **`is_mock` is load-bearing, not decoration.** No vendor SDK is integrated,
+> so every device this application creates is a simulation produced by
+> `backend/wearables.py`. The flag is carried through the API and rendered as
+> a `MOCK` badge in the UI so synthetic telemetry is never read as a
+> measurement of a real person.
+
+### `activity_samples`
+
+Minute-level telemetry: 1,440 rows per device per day.
+
+| Column | Type | Constraints |
+|---|---|---|
+| `id` | `SERIAL` | primary key |
+| `user_id` | `INTEGER` | FK → `users.id`, `ON DELETE CASCADE` |
+| `device_id` | `INTEGER` | FK → `wearable_devices.id`, `ON DELETE CASCADE` |
+| `log_date` | `DATE` | not null, indexed |
+| `minute_of_day` | `INTEGER` | not null, `0`–`1439` |
+| `recorded_at` | `TIMESTAMP` | not null |
+| `activity_state` | `VARCHAR(16)` | `sleep` / `rest` / `light` / `walk` / `workout` |
+| `heart_rate_bpm` | `INTEGER` | |
+| `steps` | `INTEGER` | |
+| `calories_burned` | `DOUBLE PRECISION` | total, including resting energy |
+| `distance_km` | `DOUBLE PRECISION` | |
+| `spo2_pct` | `DOUBLE PRECISION` | |
+
+Two constraints carry the weight here:
+
+- `ix_activity_samples_user_date` on `(user_id, log_date)`. The daily roll-up
+  reads one day at a time; without the composite index that query scans a
+  table growing by half a million rows a user a year.
+- `uq_activity_sample_minute` on `(device_id, log_date, minute_of_day)`. A
+  re-sync tops a day up rather than appending a second copy of it. Today is
+  synced repeatedly as it elapses, so this is the normal path, not an edge
+  case.
+
+`log_date` is stored explicitly for the same reason `meal_logs.log_date` is:
+the dashboard reports on the wearer's local day, and deriving it from a UTC
+timestamp puts a late-evening workout on the wrong one.
+
 ---
 
 ## Cascades
 
-`profiles`, `meal_logs` and `water_logs` declare `ON DELETE CASCADE` against
-`users.id`, and the ORM relationships use `cascade="all, delete-orphan"`.
-Deleting a user removes their profile, meal history, and hydration logs rather
-than leaving orphaned rows behind a not-null constraint.
+`profiles`, `meal_logs`, `water_logs`, `weight_logs`, `wearable_devices` and
+`activity_samples` declare `ON DELETE CASCADE` against `users.id`, and the ORM
+relationships use `cascade="all, delete-orphan"`. Deleting a user removes
+their profile, meal history, hydration, weight check-ins, paired devices and
+activity telemetry rather than leaving orphaned rows behind a not-null
+constraint.
+
+`activity_samples` additionally cascades from `wearable_devices.id`: unpairing
+a watch removes the telemetry it produced, so the dashboard cannot show a day
+that no connected device accounts for.

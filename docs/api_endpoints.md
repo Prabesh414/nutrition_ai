@@ -376,6 +376,12 @@ Finds healthier, higher-protein, higher-fiber, or lower-calorie alternatives for
 }
 ```
 
+Both `GET /recommendations` and `POST /recommendations/daily-plan` accept
+`use_activity` (default `true`). When a watch is paired, the calories it
+credits are added to the day's target before the recommender plans against it,
+with a quarter of the credit carried into the protein target. Pass
+`use_activity=false` to plan from the profile alone.
+
 ### `POST /recommendations/daily-plan?log_date=YYYY-MM-DD` → `200`
 
 Generates a complete 4-slot daily meal plan (Breakfast: 25%, Lunch: 35%, Dinner: 30%, Snack: 10%) calibrated to the user's daily caloric and macronutrient targets.
@@ -409,11 +415,222 @@ Generates a complete 4-slot daily meal plan (Breakfast: 25%, Lunch: 35%, Dinner:
 }
 ```
 
+When a watch is paired, the coach's context also carries one line of activity
+for the day — steps, active energy, exercise minutes, resting heart rate and
+sleep — so "should I eat more today?" is answered against what the user did
+rather than only what they weigh.
+
 `source` is `llm` when Gemini answered and `rules` when every candidate in
 the failover chain was exhausted — or no key is configured — and the
 deterministic fallback replied. The request carries no history; the server
 assembles context from the caller's own profile and today's intake. Messages
 are 1–2000 characters.
+
+---
+
+## Live activity (smart watch)
+
+Every endpoint is scoped to the authenticated user; where it reports on a day,
+to that calendar day.
+
+> **No wearable SDK is integrated.** Devices paired here are simulated by
+> `backend/wearables.py`, and every device payload carries `is_mock: true`.
+> Replacing the mock with a real vendor integration means changing one call
+> inside `activity_service.sync_day`; the endpoints below do not change.
+
+### `GET /activity/devices/available` → `200`
+
+The mock watches a user can pair with.
+
+```json
+[
+  {
+    "key": "apple_watch_s9",
+    "vendor": "Apple",
+    "model_name": "Watch Series 9",
+    "description": "Everyday wear with closed rings and an evening workout."
+  }
+]
+```
+
+### `GET /activity/devices` → `200`
+
+The caller's paired devices, active first.
+
+### `POST /activity/devices` → `201`
+
+```json
+{ "preset_key": "apple_watch_s9", "backfill_days": 7 }
+```
+
+Pairs a device and backfills recent history, so the trend views are not empty
+on the first visit. Connecting a second device retires the first: two active
+watches would double-count every step of the same day. `422` if `preset_key`
+is not in the catalogue.
+
+```json
+{
+  "device": { "id": 1, "vendor": "Apple", "model_name": "Watch Series 9", "is_mock": true, "is_active": true, "battery_pct": 78, "...": "..." },
+  "synced_days": 7,
+  "samples_written": 9085,
+  "summary": { "...": "today's roll-up" }
+}
+```
+
+### `DELETE /activity/devices/{id}` → `204`
+
+Unpairs the device and deletes the telemetry it produced. Another user's
+device returns `404`, not `403`.
+
+### `POST /activity/sync?days=1` → `200`
+
+Pulls the latest telemetry. Idempotent: a minute already stored is left alone,
+so re-syncing tops a day up rather than duplicating it. `404` with no device.
+
+### `GET /activity/live` → `200`
+
+The current readout, for a view polling every few seconds.
+
+```json
+{
+  "connected": true,
+  "device": { "...": "..." },
+  "is_live": true,
+  "server_time": "2026-12-14T09:31:04",
+  "log_date": "2026-12-14",
+  "heart_rate_bpm": 92,
+  "activity_state": "walk",
+  "activity_label": "Walking",
+  "steps_today": 6420,
+  "active_calories_today": 318.4,
+  "distance_km_today": 4.81,
+  "exercise_minutes_today": 22,
+  "spo2_pct": 97.6,
+  "heart_rate_zone": "Fat burn",
+  "goals": { "steps": 10000, "active_calories": 500.0, "exercise_minutes": 30, "sleep_hours": 8.0 },
+  "recent_heart_rates": [62, 65, 71, 84, 92]
+}
+```
+
+With no watch paired this returns `connected: false` and zeroed figures rather
+than a `404`: an unpaired user is a normal state, not an error the client has
+to catch. `is_live` is false when the newest sample is more than two minutes
+old, so a stale device does not claim to be streaming.
+
+Reading this endpoint also advances today's stream, syncing any minutes that
+have elapsed since the last read.
+
+### `GET /activity/summary?log_date=YYYY-MM-DD` → `200`
+
+One day rolled up: step and energy totals, heart-rate statistics, sleep,
+24-element hourly arrays for charting, and the day's training sessions.
+
+```json
+{
+  "log_date": "2026-12-13",
+  "steps": 9233,
+  "distance_km": 6.92,
+  "total_calories_burned": 2591.0,
+  "active_calories_burned": 341.2,
+  "active_minutes": 68,
+  "exercise_minutes": 0,
+  "stand_hours": 14,
+  "avg_heart_rate": 72,
+  "resting_heart_rate": 60,
+  "max_heart_rate": 101,
+  "avg_spo2_pct": 97.5,
+  "sleep_hours": 6.8,
+  "sleep_quality_pct": 80.2,
+  "sample_count": 1440,
+  "goals": { "...": "..." },
+  "hourly_steps": [0, 0, "...24 entries"],
+  "hourly_heart_rate": [58, 57, "...24 entries"],
+  "hourly_distance_km": [0.0, 0.0, "...24 entries"],
+  "hourly_active_calories": [0.0, 0.0, "...24 entries"],
+  "hourly_state": ["sleep", "sleep", "...24 entries"],
+  "max_heart_rate_estimated": 189,
+  "hr_zones": [
+    { "name": "Resting", "min_bpm": 0, "max_bpm": 76 },
+    { "name": "Warm up", "min_bpm": 76, "max_bpm": 94 },
+    { "name": "Fat burn", "min_bpm": 94, "max_bpm": 121 },
+    { "name": "Cardio", "min_bpm": 121, "max_bpm": 144 },
+    { "name": "Peak", "min_bpm": 144, "max_bpm": 189 }
+  ],
+  "workouts": []
+}
+```
+
+A future date returns a zeroed summary: a watch cannot have recorded tomorrow.
+
+The four `hourly_*` arrays are always 24 entries, indexed by hour. Steps,
+distance and active calories reconcile with the day totals in the same
+response. `hourly_state` is the hour's dominant activity, ranking a workout
+above anything else present in the hour rather than taking the most common
+minute-by-minute state.
+
+`hr_zones` is derived server-side from `max_heart_rate_estimated`, which is
+the wearer's age-estimated maximum (Tanaka). Clients draw these bands rather
+than restating the thresholds, so a zone band and the zone named on the live
+card cannot disagree. Note that `max_heart_rate` (observed on the day) and
+`max_heart_rate_estimated` (the age-based ceiling) are different fields.
+
+### `GET /activity/samples?log_date=&resolution_minutes=5` → `200`
+
+Raw telemetry for one day, downsampled. A day is 1,440 rows; sending all of
+them to draw a 600-pixel trace wastes the wire and the browser, so only every
+nth minute is returned. `resolution_minutes` is 1–60.
+
+### `GET /activity/history?days=7&end_date=` → `200`
+
+Day-by-day trends over a window of 2–90 days.
+
+```json
+{
+  "period_days": 14,
+  "avg_steps": 10941,
+  "avg_active_calories": 595.6,
+  "avg_sleep_hours": 7.4,
+  "total_exercise_minutes": 496,
+  "days": [ { "date": "2026-12-01", "steps": 9820, "active_calories_burned": 612.3, "exercise_minutes": 45, "sleep_hours": 7.2, "resting_heart_rate": 56, "avg_heart_rate": 76, "distance_km": 7.4 } ]
+}
+```
+
+Averages are taken over days that have telemetry, not over the whole window:
+dividing a 30-day window by 30 after a week of pairing would quietly report a
+quarter of the user's real activity.
+
+### `GET /activity/insights?log_date=YYYY-MM-DD` → `200`
+
+What the day's movement means for the day's eating — the reason the tracker is
+in this project rather than a step counter beside it.
+
+```json
+{
+  "log_date": "2026-12-12",
+  "has_device": true,
+  "base_target_calories": 2120.0,
+  "active_calories_burned": 958.6,
+  "credited_calories": 525.6,
+  "adjusted_target_calories": 2646.0,
+  "consumed_calories": 1450.0,
+  "remaining_calories": 1196.0,
+  "extra_protein_g": 15.3,
+  "extra_water_ml": 1150.0,
+  "readiness_score": 86.1,
+  "readiness_label": "Primed",
+  "headline": "958 active kcal earns back 525 kcal. Eat to 2646 kcal and the deficit you set still holds.",
+  "tips": ["You trained for 62 minutes. ..."]
+}
+```
+
+Only **part** of the burn is credited: active calories below 150 kcal earn
+nothing, because ordinary daily movement is already priced into the profile's
+activity multiplier, and the surplus above that is credited at 65%. A wrist
+device over-reports expenditure, and eating all of it back is the standard way
+a tracked deficit quietly closes.
+
+With no device paired, `has_device` is `false`, the adjusted target equals the
+base target, and the response explains how to change that.
 
 ---
 

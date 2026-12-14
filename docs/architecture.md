@@ -44,15 +44,26 @@ backend/
 ├── food_data.py       dataset loading, dietary classifier, seeding
 ├── recommendation.py  KNN retrieval and re-ranking
 ├── chat.py            coach prompts, and the rule-based fallback tier
+├── wearables.py       wearable simulation, activity roll-ups, nutrition impact
+├── activity_service.py  activity persistence, sync, and the calorie credit
 ├── llm/               Gemini provider and the failover chain
 ├── ml/lstm_model.py   sequence model
-└── routers/           auth, profile, meals, foods, recommendations, chat
+└── routers/           auth, profile, meals, foods, recommendations, chat,
+                       water, weight, activity
 ```
 
 The dependency direction is one-way: `routers → domain modules → database`.
 Routers contain no formulae and domain modules contain no HTTP concerns, which
 is what lets `nutrition.py` and `recommendation.py` be unit-tested without a
 running server.
+
+The activity feature is split along the same line, and deliberately so.
+`wearables.py` holds the simulation and the formulae and knows nothing about
+the database; `activity_service.py` owns persistence, sync and the read paths;
+`routers/activity.py` is HTTP only. Replacing the mock with a real vendor
+integration (HealthKit, Fitbit, Garmin Connect) means changing one call inside
+`activity_service.sync_day` — the storage, the roll-ups, the nutrition
+interpretation, the endpoints and the dashboard are untouched.
 
 ### Request lifecycle
 
@@ -85,15 +96,23 @@ frontend/src/
 │   ├── useSession     token + user, restored by validating /auth/me
 │   ├── useDailyLog    today's meals, totals, recommendations
 │   ├── useCoach       one conversation shared by both chat surfaces
+│   ├── useLiveActivity  polls the watch readout; aborts on hide/unmount
 │   └── useDraggable   pointer-event drag for the floating widget
 ├── components/        Navbar, Landing, Dashboard, ProfilePage, Coach,
-│                      AuthModals, ProfileForm
+│                      ActivityPage, LiveActivityCard, AuthModals,
+│                      ProfileForm
 └── lib/               static content, image processing, profile helpers
 ```
 
 Network access is confined to `api/client.ts`; components never call `fetch`.
 
 ### State
+
+The one piece of polled state is the live activity readout. `useLiveActivity`
+schedules the next request only after the previous one has landed, so a slow
+backend cannot build a queue of overlapping requests, and it aborts the
+in-flight request and stops polling when the tab is hidden or the component
+unmounts.
 
 There is no state-management library. Server data lives in the hook that owns
 it and flows down as props; only the bearer token is persisted, in
